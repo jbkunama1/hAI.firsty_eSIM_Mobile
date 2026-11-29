@@ -1,0 +1,6 @@
+{
+  "name": "highfish AI — Firsty eSIM Integration",
+  "description": "Firsty eSIM provisioning, package ordering, and usage dashboard for highfish AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
