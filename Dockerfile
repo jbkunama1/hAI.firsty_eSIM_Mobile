@@ -1,0 +1,48 @@
+# syntax=docker/dockerfile:1.7
+
+# --- Stage 1: Build Frontend SPA ---
+FROM node:22-alpine AS builder
+
+WORKDIR /app
+
+COPY package.json package-lock.json* ./
+RUN if [ -f package-lock.json ]; then \
+      npm ci --no-audit --no-fund; \
+    else \
+      npm install --no-audit --no-fund; \
+    fi
+
+COPY index.html metadata.json tsconfig.json vite.config.ts server.ts ./
+COPY src ./src
+
+RUN npm run build
+
+# --- Stage 2: Production All-in-One Container (Frontend + Express + Firsty + Telegram + MCP) ---
+FROM node:22-alpine AS runtime
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV PORT=8111
+
+COPY package.json package-lock.json* ./
+RUN if [ -f package-lock.json ]; then \
+      npm ci --omit=dev --no-audit --no-fund; \
+    else \
+      npm install --omit=dev --no-audit --no-fund; \
+    fi
+
+COPY --from=builder /app/dist ./dist
+COPY server.ts ./server.ts
+COPY src/server ./src/server
+COPY src/types ./src/types
+
+RUN chown -R node:node /app
+USER node
+
+EXPOSE 8111
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 8111) + '/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+
+CMD ["node", "server.ts"]

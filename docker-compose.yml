@@ -1,0 +1,24 @@
+services:
+  highfish-firsty:
+    image: ghcr.io/${GHCR_OWNER:-your-github-owner}/${GHCR_IMAGE:-your-repo-name}:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: highfish-firsty
+    restart: unless-stopped
+    ports:
+      - "8111:8111"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "8111"
+    networks:
+      - highfishNetwork
+
+networks:
+  # Create once on your Docker host if it does not exist yet:
+  #   docker network create highfishNetwork
+  highfishNetwork:
+    name: highfishNetwork
+    external: true

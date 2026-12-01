@@ -1,1 +1,200 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-canvas: var(--theme-canvas);
+  --color-surface: var(--theme-surface);
+  --color-surface-muted: var(--theme-surface-muted);
+  --color-surface-elevated: var(--theme-surface-elevated);
+  --color-line: var(--theme-border);
+  --color-line-subtle: var(--theme-border-subtle);
+  --color-ink: var(--theme-ink);
+  --color-ink-secondary: var(--theme-ink-secondary);
+  --color-ink-muted: var(--theme-ink-muted);
+  --color-accent: var(--theme-accent);
+  --color-accent-hover: var(--theme-accent-hover);
+  --color-accent-soft: var(--theme-accent-soft);
+  --color-accent-fg: var(--theme-accent-fg);
+  --color-success: var(--theme-success);
+  --color-success-bg: var(--theme-success-bg);
+  --color-success-border: var(--theme-success-border);
+  --color-warning: var(--theme-warning);
+  --color-warning-bg: var(--theme-warning-bg);
+  --color-warning-border: var(--theme-warning-border);
+  --color-danger: var(--theme-danger);
+  --color-danger-bg: var(--theme-danger-bg);
+  --color-danger-border: var(--theme-danger-border);
+  --color-code-bg: var(--theme-code-bg);
+  --color-code-ink: var(--theme-code-ink);
+}
+
+/* Theme 1: Maritime Slate (Default Light) */
+:root,
+[data-theme="maritime-light"] {
+  color-scheme: light;
+  --theme-canvas: #f8fafc;
+  --theme-surface: #ffffff;
+  --theme-surface-muted: #f1f5f9;
+  --theme-surface-elevated: #e2e8f0;
+  --theme-border: #e2e8f0;
+  --theme-border-subtle: #f1f5f9;
+  --theme-ink: #0f172a;
+  --theme-ink-secondary: #334155;
+  --theme-ink-muted: #64748b;
+  --theme-accent: #0f4c81;
+  --theme-accent-hover: #0b3b64;
+  --theme-accent-soft: rgba(15, 76, 129, 0.08);
+  --theme-accent-fg: #ffffff;
+  --theme-success: #15803d;
+  --theme-success-bg: #f0fdf4;
+  --theme-success-border: #bbf7d0;
+  --theme-warning: #92400e;
+  --theme-warning-bg: #fffbeb;
+  --theme-warning-border: #fde68a;
+  --theme-danger: #b91c1c;
+  --theme-danger-bg: #fef2f2;
+  --theme-danger-border: #fecaca;
+  --theme-code-bg: #0f172a;
+  --theme-code-ink: #f1f5f9;
+}
+
+/* Theme 2: Obsidian Night (Dark) */
+[data-theme="obsidian-night"] {
+  color-scheme: dark;
+  --theme-canvas: #0b1120;
+  --theme-surface: #111827;
+  --theme-surface-muted: #1e293b;
+  --theme-surface-elevated: #283548;
+  --theme-border: #263244;
+  --theme-border-subtle: #1e293b;
+  --theme-ink: #f1f5f9;
+  --theme-ink-secondary: #cbd5e1;
+  --theme-ink-muted: #94a3b8;
+  --theme-accent: #38bdf8;
+  --theme-accent-hover: #0ea5e9;
+  --theme-accent-soft: rgba(56, 189, 248, 0.14);
+  --theme-accent-fg: #082f49;
+  --theme-success: #4ade80;
+  --theme-success-bg: rgba(22, 163, 74, 0.14);
+  --theme-success-border: rgba(74, 222, 128, 0.3);
+  --theme-warning: #fcd34d;
+  --theme-warning-bg: rgba(217, 119, 6, 0.15);
+  --theme-warning-border: rgba(251, 191, 36, 0.3);
+  --theme-danger: #fca5a5;
+  --theme-danger-bg: rgba(220, 38, 38, 0.16);
+  --theme-danger-border: rgba(248, 113, 113, 0.32);
+  --theme-code-bg: #070b14;
+  --theme-code-ink: #e2e8f0;
+}
+
+/* Theme 3: Nordic Forest (Light) */
+[data-theme="nordic-pine"] {
+  color-scheme: light;
+  --theme-canvas: #f5f8f6;
+  --theme-surface: #ffffff;
+  --theme-surface-muted: #edf3ef;
+  --theme-surface-elevated: #dfe8e2;
+  --theme-border: #d7e2db;
+  --theme-border-subtle: #eaf0ec;
+  --theme-ink: #111d18;
+  --theme-ink-secondary: #2d4037;
+  --theme-ink-muted: #5b7066;
+  --theme-accent: #14532d;
+  --theme-accent-hover: #0f3f22;
+  --theme-accent-soft: rgba(20, 83, 45, 0.09);
+  --theme-accent-fg: #ffffff;
+  --theme-success: #15803d;
+  --theme-success-bg: #ecfdf5;
+  --theme-success-border: #a7f3d0;
+  --theme-warning: #92400e;
+  --theme-warning-bg: #fffbeb;
+  --theme-warning-border: #fde68a;
+  --theme-danger: #b91c1c;
+  --theme-danger-bg: #fef2f2;
+  --theme-danger-border: #fecaca;
+  --theme-code-bg: #111d18;
+  --theme-code-ink: #ecfdf5;
+}
+
+/* Theme 4: Graphite Amber (Dark) */
+[data-theme="amber-atelier"] {
+  color-scheme: dark;
+  --theme-canvas: #121214;
+  --theme-surface: #1a1a1f;
+  --theme-surface-muted: #24242b;
+  --theme-surface-elevated: #2e2e37;
+  --theme-border: #2e2e37;
+  --theme-border-subtle: #23232a;
+  --theme-ink: #f4f4f5;
+  --theme-ink-secondary: #d4d4d8;
+  --theme-ink-muted: #a1a1aa;
+  --theme-accent: #f59e0b;
+  --theme-accent-hover: #d97706;
+  --theme-accent-soft: rgba(245, 158, 11, 0.14);
+  --theme-accent-fg: #1c1917;
+  --theme-success: #4ade80;
+  --theme-success-bg: rgba(22, 163, 74, 0.14);
+  --theme-success-border: rgba(74, 222, 128, 0.28);
+  --theme-warning: #fde047;
+  --theme-warning-bg: rgba(245, 158, 11, 0.15);
+  --theme-warning-border: rgba(251, 191, 36, 0.32);
+  --theme-danger: #fca5a5;
+  --theme-danger-bg: rgba(220, 38, 38, 0.16);
+  --theme-danger-border: rgba(248, 113, 113, 0.32);
+  --theme-code-bg: #0c0c0e;
+  --theme-code-ink: #f4f4f5;
+}
+
+/* Theme 5: Deep Harbor (Dark) */
+[data-theme="oceanic-teal"] {
+  color-scheme: dark;
+  --theme-canvas: #07151c;
+  --theme-surface: #0d202a;
+  --theme-surface-muted: #142d3b;
+  --theme-surface-elevated: #1c3c4e;
+  --theme-border: #1d3b4c;
+  --theme-border-subtle: #132a36;
+  --theme-ink: #ecfeff;
+  --theme-ink-secondary: #bae6fd;
+  --theme-ink-muted: #7da6b8;
+  --theme-accent: #14b8a6;
+  --theme-accent-hover: #0d9488;
+  --theme-accent-soft: rgba(20, 184, 166, 0.16);
+  --theme-accent-fg: #042f2e;
+  --theme-success: #34d399;
+  --theme-success-bg: rgba(16, 185, 129, 0.15);
+  --theme-success-border: rgba(52, 211, 153, 0.3);
+  --theme-warning: #fcd34d;
+  --theme-warning-bg: rgba(217, 119, 6, 0.16);
+  --theme-warning-border: rgba(251, 191, 36, 0.3);
+  --theme-danger: #fca5a5;
+  --theme-danger-bg: rgba(220, 38, 38, 0.16);
+  --theme-danger-border: rgba(248, 113, 113, 0.32);
+  --theme-code-bg: #040d12;
+  --theme-code-ink: #ecfeff;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--theme-canvas);
+    color: var(--theme-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
