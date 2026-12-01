@@ -1,5 +1,6 @@
 import type {
   AdminAuthStatus,
+  AdminShopOverviewResponse,
   CreatedWebhookEndpoint,
   EsimDetail,
   EsimInstallLinks,
@@ -14,6 +15,14 @@ import type {
   OrderEsimResponse,
   PackagePlan,
   ProfileSummary,
+  PublicOrderReceiptResponse,
+  PublicShopCatalogResponse,
+  ShopCheckoutMode,
+  ShopDesignId,
+  ShopFeatureHighlight,
+  ShopOrder,
+  ShopProduct,
+  ShopSettings,
   TelegramBotStatus,
   WebhookEndpoint,
   WebhookEventTypeItem,
@@ -347,4 +356,244 @@ export async function callMcpJsonRpc(
       ...(params ? { params } : {}),
     }),
   });
+}
+
+// --- Public Customer Storefront API ---
+
+async function requestPublicJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...((init?.headers as Record<string, string> | undefined) || {}),
+    },
+  });
+
+  const text = await response.text();
+  let parsed: unknown = null;
+  if (text) {
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      parsed = null;
+    }
+  }
+
+  if (!response.ok) {
+    const errObj =
+      parsed && typeof parsed === 'object' && 'error' in parsed
+        ? (parsed as { error: FirstyErrorPayload }).error
+        : {
+            status: response.status,
+            title: response.statusText || 'Request failed',
+            detail: typeof text === 'string' && text.length < 300 ? text : undefined,
+          };
+    throw new ApiClientError(errObj);
+  }
+
+  return parsed as T;
+}
+
+export async function fetchPublicShopCatalog(): Promise<PublicShopCatalogResponse> {
+  const resp = await requestPublicJson<{ data: PublicShopCatalogResponse }>('/api/shop/catalog');
+  return resp.data;
+}
+
+export async function submitSandboxDemoCheckout(input: {
+  productId: string;
+  customerName: string;
+  customerEmail: string;
+}): Promise<{ order: ShopOrder; receiptPath: string }> {
+  const resp = await requestPublicJson<{ data: { order: ShopOrder; receiptPath: string } }>(
+    '/api/shop/checkout/sandbox',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }
+  );
+  return resp.data;
+}
+
+export async function submitStripeCheckout(input: {
+  productId: string;
+  customerName: string;
+  customerEmail: string;
+}): Promise<{ checkoutUrl: string; order: ShopOrder }> {
+  const resp = await requestPublicJson<{ data: { checkoutUrl: string; order: ShopOrder } }>(
+    '/api/shop/checkout/stripe',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }
+  );
+  return resp.data;
+}
+
+export async function fetchPublicOrderReceipt(
+  orderToken: string
+): Promise<PublicOrderReceiptResponse> {
+  const resp = await requestPublicJson<{ data: PublicOrderReceiptResponse }>(
+    `/api/shop/orders/${encodeURIComponent(orderToken)}`
+  );
+  return resp.data;
+}
+
+// --- Admin Shop & SQLite Import/Export API ---
+
+export async function fetchAdminShopOverview(token: string): Promise<AdminShopOverviewResponse> {
+  const resp = await requestJson<{ data: AdminShopOverviewResponse }>('/api/admin/shop/overview', {
+    headers: adminAuthHeaders(token),
+  });
+  return resp.data;
+}
+
+export async function saveAdminShopSettings(
+  token: string,
+  input: {
+    storeName?: string;
+    tagline?: string;
+    currency?: string;
+    checkoutMode?: ShopCheckoutMode;
+    shopEnabled?: boolean;
+    designTemplate?: ShopDesignId;
+    announcementText?: string;
+    heroEyebrow?: string;
+    heroHeadline?: string;
+    heroCtaLabel?: string;
+    heroImageUrl?: string;
+    accentColor?: string;
+    supportEmail?: string;
+    footerNote?: string;
+    featureHighlights?: ShopFeatureHighlight[];
+  }
+): Promise<ShopSettings> {
+  const resp = await requestJson<{ data: ShopSettings }>('/api/admin/shop/settings', {
+    method: 'PATCH',
+    headers: adminAuthHeaders(token),
+    body: JSON.stringify(input),
+  });
+  return resp.data;
+}
+
+export async function seedAdminDemoCatalog(
+  token: string
+): Promise<{ seededCount: number; totalProducts: number }> {
+  const resp = await requestJson<{ data: { seededCount: number; totalProducts: number } }>(
+    '/api/admin/shop/seed-demo',
+    {
+      method: 'POST',
+      headers: adminAuthHeaders(token),
+    }
+  );
+  return resp.data;
+}
+
+export async function saveAdminShopProduct(
+  token: string,
+  input: {
+    id?: string;
+    name: string;
+    description: string;
+    region: string;
+    countriesSummary?: string;
+    dataLabel: string;
+    validityLabel: string;
+    speedLabel?: string;
+    badgeText?: string;
+    planReference: string;
+    esimVariant: string;
+    priceCents: number;
+    currency: string;
+    active: boolean;
+    featured: boolean;
+    sortOrder?: number;
+  }
+): Promise<ShopProduct> {
+  const resp = await requestJson<{ data: ShopProduct }>('/api/admin/shop/products', {
+    method: 'POST',
+    headers: adminAuthHeaders(token),
+    body: JSON.stringify(input),
+  });
+  return resp.data;
+}
+
+export async function deleteAdminShopProduct(token: string, productId: string): Promise<void> {
+  await requestJson<{ data: { ok: boolean } }>(
+    `/api/admin/shop/products/${encodeURIComponent(productId)}`,
+    {
+      method: 'DELETE',
+      headers: adminAuthHeaders(token),
+    }
+  );
+}
+
+export async function downloadAdminDbExport(
+  token: string,
+  format: 'json' | 'sqlite'
+): Promise<{ blob: Blob; filename: string }> {
+  const url = format === 'json' ? '/api/admin/db/export/json' : '/api/admin/db/export/sqlite';
+  const response = await fetch(url, {
+    headers: adminAuthHeaders(token),
+  });
+  if (!response.ok) {
+    throw new ApiClientError({
+      status: response.status,
+      title: `Failed to export ${format.toUpperCase()} database`,
+    });
+  }
+  const blob = await response.blob();
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const filename =
+    format === 'json'
+      ? `highfish-sqlite-backup-${dateStr}.json`
+      : `highfish-backup-${dateStr}.sqlite`;
+  return { blob, filename };
+}
+
+export async function importAdminDbJson(
+  token: string,
+  data: unknown,
+  mode: 'merge' | 'replace'
+): Promise<{ importedProducts: number; importedOrders: number; updatedSettings: boolean }> {
+  const resp = await requestJson<{
+    data: { importedProducts: number; importedOrders: number; updatedSettings: boolean };
+  }>('/api/admin/db/import/json', {
+    method: 'POST',
+    headers: adminAuthHeaders(token),
+    body: JSON.stringify({ data, mode }),
+  });
+  return resp.data;
+}
+
+export async function importAdminDbSqliteBinary(
+  token: string,
+  fileBuffer: ArrayBuffer
+): Promise<{ productCount: number; orderCount: number }> {
+  const response = await fetch('/api/admin/db/import/sqlite', {
+    method: 'POST',
+    headers: {
+      ...adminAuthHeaders(token),
+      'Content-Type': 'application/octet-stream',
+    },
+    body: fileBuffer,
+  });
+
+  const text = await response.text();
+  let parsed: unknown = null;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = null;
+  }
+
+  if (!response.ok) {
+    const errObj =
+      parsed && typeof parsed === 'object' && 'error' in parsed
+        ? (parsed as { error: FirstyErrorPayload }).error
+        : { status: response.status, title: 'SQLite binary import failed' };
+    throw new ApiClientError(errObj);
+  }
+
+  return (parsed as { data: { productCount: number; orderCount: number } }).data;
 }

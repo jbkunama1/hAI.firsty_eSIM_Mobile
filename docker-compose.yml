@@ -13,8 +13,14 @@ services:
     environment:
       NODE_ENV: production
       PORT: "8111"
+      SQLITE_DB_PATH: /app/data/highfish.sqlite
+    volumes:
+      - highfish_sqlite_data:/app/data
     networks:
       - highfishNetwork
+
+volumes:
+  highfish_sqlite_data:
 
 networks:
   # Create once on your Docker host if it does not exist yet:

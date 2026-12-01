@@ -12,3 +12,8 @@ coverage
 docker-compose.yml
 Dockerfile
 .dockerignore
+data
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+

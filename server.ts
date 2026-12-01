@@ -50,6 +50,29 @@ import {
   handleMcpPost,
   requireMcpAuth,
 } from './src/server/mcpServer.ts';
+import {
+  deleteShopProduct,
+  exportDatabaseJson,
+  exportSqliteBinary,
+  getDb,
+  getDbStats,
+  getShopSettings,
+  importDatabaseJson,
+  importSqliteBinary,
+  listShopOrders,
+  listShopProducts,
+  seedFullDemoCatalog,
+  updateShopSettings,
+  upsertShopProduct,
+} from './src/server/db.ts';
+import {
+  checkoutSandboxDemo,
+  checkoutWithStripe,
+  getPublicOrderReceipt,
+  getStripeStatus,
+  handleStripeWebhookEvent,
+} from './src/server/shopService.ts';
+import { z } from 'zod';
 
 const PORT = Number(process.env.PORT) || 3000;
 const REFERENCE_REGEX = /^[A-Za-z0-9_-]{4,64}$/;
@@ -111,13 +134,190 @@ function sendError(res: express.Response, err: unknown): void {
 }
 
 async function startServer(): Promise<void> {
+  // Initialize SQLite database & seed defaults on startup
+  getDb();
+
   const app = express();
   app.disable('x-powered-by');
+
+  // Signed Stripe Webhook (MUST receive raw body before express.json)
+  app.post(
+    '/api/stripe/webhook',
+    express.raw({ type: 'application/json', limit: '256kb' }),
+    async (req, res) => {
+      try {
+        const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
+        const signature = req.header('stripe-signature');
+        const result = await handleStripeWebhookEvent(rawBody, signature);
+        res.json(result);
+      } catch (err) {
+        res.status(400).json({
+          error: {
+            status: 400,
+            title: 'Stripe webhook verification failed',
+            detail: err instanceof Error ? err.message : 'Invalid webhook payload or signature',
+          },
+        });
+      }
+    }
+  );
+
+  // Admin SQLite binary restore (raw octet-stream, up to 10 MB, before express.json)
+  app.post(
+    '/api/admin/db/import/sqlite',
+    requireAdmin,
+    express.raw({ type: 'application/octet-stream', limit: '10mb' }),
+    (req, res) => {
+      try {
+        const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
+        const stats = importSqliteBinary(raw);
+        res.json({ data: { ok: true, ...stats } });
+      } catch (err) {
+        res.status(400).json({
+          error: {
+            status: 400,
+            title: 'SQLite restore failed',
+            detail: err instanceof Error ? err.message : 'Invalid SQLite database file',
+          },
+        });
+      }
+    }
+  );
+
+  // Admin SQLite JSON import (allows up to 5 MB JSON payload before global 64kb JSON parser)
+  app.post(
+    '/api/admin/db/import/json',
+    requireAdmin,
+    express.json({ limit: '5mb' }),
+    (req, res) => {
+      try {
+        const body = (req.body || {}) as { data?: unknown; mode?: unknown };
+        const mode = body.mode === 'replace' ? 'replace' : 'merge';
+        const payload = body.data !== undefined ? body.data : req.body;
+        const summary = importDatabaseJson(payload, mode);
+        res.json({ data: { ok: true, mode, ...summary } });
+      } catch (err) {
+        res.status(400).json({
+          error: {
+            status: 400,
+            title: 'JSON import failed',
+            detail: err instanceof Error ? err.message : 'Invalid backup JSON format',
+          },
+        });
+      }
+    }
+  );
+
   app.use(express.json({ limit: '64kb' }));
 
   // Lightweight container health check (exposes no secrets or account data)
   app.get('/healthz', (_req, res) => {
     res.json({ status: 'ok' });
+  });
+
+  // --- Public Customer Storefront Routes (/shop) ---
+  const CheckoutBodySchema = z.object({
+    productId: z.string().min(1).max(80),
+    customerName: z.string().trim().min(1, 'Name is required').max(120),
+    customerEmail: z.string().trim().email('Valid email is required').max(200),
+  });
+
+  app.get('/api/shop/catalog', (req, res) => {
+    try {
+      const settings = getShopSettings();
+      const stripe = getStripeStatus(req);
+      const products = settings.shopEnabled ? listShopProducts(true) : [];
+      res.json({
+        data: {
+          settings,
+          stripeReady: stripe.secretKeyConfigured,
+          products,
+        },
+      });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.post('/api/shop/checkout/sandbox', async (req, res) => {
+    try {
+      const parsed = CheckoutBodySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        res.status(400).json({
+          error: {
+            status: 400,
+            title: 'Invalid checkout details',
+            detail: parsed.error.issues[0]?.message || 'Check your name, email, and plan selection.',
+          },
+        });
+        return;
+      }
+      const result = await checkoutSandboxDemo(parsed.data);
+      res.status(201).json({ data: result });
+    } catch (err) {
+      res.status(400).json({
+        error: {
+          status: 400,
+          title: 'Sandbox checkout failed',
+          detail: err instanceof Error ? err.message : 'Unexpected error during sandbox checkout',
+        },
+      });
+    }
+  });
+
+  app.post('/api/shop/checkout/stripe', async (req, res) => {
+    try {
+      const parsed = CheckoutBodySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        res.status(400).json({
+          error: {
+            status: 400,
+            title: 'Invalid checkout details',
+            detail: parsed.error.issues[0]?.message || 'Check your name, email, and plan selection.',
+          },
+        });
+        return;
+      }
+      const result = await checkoutWithStripe(req, parsed.data);
+      res.status(201).json({ data: result });
+    } catch (err) {
+      res.status(400).json({
+        error: {
+          status: 400,
+          title: 'Stripe checkout failed',
+          detail: err instanceof Error ? err.message : 'Could not create Stripe Checkout session',
+        },
+      });
+    }
+  });
+
+  app.get('/api/shop/orders/:orderToken', async (req, res) => {
+    try {
+      const { orderToken } = req.params;
+      if (!/^[a-f0-9]{40,128}$/.test(orderToken)) {
+        res.status(400).json({
+          error: {
+            status: 400,
+            title: 'Invalid order token',
+          },
+        });
+        return;
+      }
+      const receipt = await getPublicOrderReceipt(orderToken);
+      if (!receipt) {
+        res.status(404).json({
+          error: {
+            status: 404,
+            title: 'Order not found',
+            detail: 'Check your receipt link and try again.',
+          },
+        });
+        return;
+      }
+      res.json({ data: receipt });
+    } catch (err) {
+      sendError(res, err);
+    }
   });
 
   // Protect all Firsty API proxy routes behind site-wide authentication
@@ -710,6 +910,173 @@ async function startServer(): Promise<void> {
 
   app.get('/mcp', requireMcpAuth, handleMcpMethodNotAllowed);
   app.delete('/mcp', requireMcpAuth, handleMcpMethodNotAllowed);
+
+  // --- Admin Shop & SQLite Management Routes ---
+  const AdminProductSchema = z.object({
+    id: z.string().max(80).optional(),
+    name: z.string().trim().min(1).max(120),
+    description: z.string().trim().max(500).default(''),
+    region: z.string().trim().min(1).max(60),
+    countriesSummary: z.string().trim().max(140).optional(),
+    dataLabel: z.string().trim().min(1).max(40),
+    validityLabel: z.string().trim().min(1).max(40),
+    speedLabel: z.string().trim().max(40).optional(),
+    badgeText: z.string().trim().max(32).optional(),
+    planReference: z.string().trim().regex(PLAN_REF_REGEX, 'Invalid planReference'),
+    esimVariant: z.string().trim().regex(VARIANT_REGEX, 'Invalid esimVariant'),
+    priceCents: z.number().int().min(0).max(10_000_000),
+    currency: z.string().trim().regex(/^[A-Za-z]{3}$/),
+    active: z.boolean().default(true),
+    featured: z.boolean().default(false),
+    sortOrder: z.number().int().min(0).max(10000).optional(),
+  });
+
+  const AdminSettingsSchema = z.object({
+    storeName: z.string().trim().min(1).max(80).optional(),
+    tagline: z.string().trim().max(300).optional(),
+    currency: z.string().trim().regex(/^[A-Za-z]{3}$/).optional(),
+    checkoutMode: z.enum(['sandbox_demo', 'stripe']).optional(),
+    shopEnabled: z.boolean().optional(),
+    designTemplate: z
+      .enum([
+        'atlas-editorial',
+        'obsidian-velocity',
+        'swiss-telco',
+        'horizon-bento',
+        'nordic-minimal',
+      ])
+      .optional(),
+    announcementText: z.string().trim().max(200).optional(),
+    heroEyebrow: z.string().trim().max(80).optional(),
+    heroHeadline: z.string().trim().max(160).optional(),
+    heroCtaLabel: z.string().trim().max(50).optional(),
+    heroImageUrl: z.string().trim().max(500).optional(),
+    accentColor: z.string().trim().max(20).optional(),
+    supportEmail: z.string().trim().max(120).optional(),
+    footerNote: z.string().trim().max(180).optional(),
+    featureHighlights: z
+      .array(
+        z.object({
+          title: z.string().trim().min(1).max(80),
+          detail: z.string().trim().min(1).max(220),
+        })
+      )
+      .max(4)
+      .optional(),
+  });
+
+  app.get('/api/admin/shop/overview', requireAdmin, (req, res) => {
+    try {
+      res.json({
+        data: {
+          settings: getShopSettings(),
+          stripe: getStripeStatus(req),
+          products: listShopProducts(false),
+          orders: listShopOrders(200),
+          dbStats: getDbStats(),
+        },
+      });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.patch('/api/admin/shop/settings', requireAdmin, (req, res) => {
+    try {
+      const parsed = AdminSettingsSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        res.status(400).json({
+          error: {
+            status: 400,
+            title: 'Invalid storefront settings',
+            detail: parsed.error.issues[0]?.message || 'Check your storefront settings values.',
+          },
+        });
+        return;
+      }
+      const updated = updateShopSettings(parsed.data);
+      res.json({ data: updated });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.post('/api/admin/shop/seed-demo', requireAdmin, (_req, res) => {
+    try {
+      const result = seedFullDemoCatalog();
+      res.json({ data: result });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.post('/api/admin/shop/products', requireAdmin, (req, res) => {
+    try {
+      const parsed = AdminProductSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        res.status(400).json({
+          error: {
+            status: 400,
+            title: 'Invalid product data',
+            detail: parsed.error.issues[0]?.message || 'Check required product fields.',
+          },
+        });
+        return;
+      }
+      const saved = upsertShopProduct(parsed.data);
+      res.status(201).json({ data: saved });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.delete('/api/admin/shop/products/:productId', requireAdmin, (req, res) => {
+    try {
+      const { productId } = req.params;
+      if (!/^[A-Za-z0-9_-]{3,80}$/.test(productId)) {
+        res.status(400).json({ error: { status: 400, title: 'Invalid productId' } });
+        return;
+      }
+      const deleted = deleteShopProduct(productId);
+      if (!deleted) {
+        res.status(404).json({ error: { status: 404, title: 'Product not found' } });
+        return;
+      }
+      res.json({ data: { ok: true } });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.get('/api/admin/db/export/json', requireAdmin, (_req, res) => {
+    try {
+      const payload = exportDatabaseJson();
+      const dateStr = new Date().toISOString().slice(0, 10);
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="highfish-sqlite-backup-${dateStr}.json"`
+      );
+      res.send(JSON.stringify(payload, null, 2));
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  app.get('/api/admin/db/export/sqlite', requireAdmin, (_req, res) => {
+    try {
+      const binary = exportSqliteBinary();
+      const dateStr = new Date().toISOString().slice(0, 10);
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="highfish-backup-${dateStr}.sqlite"`
+      );
+      res.send(binary);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

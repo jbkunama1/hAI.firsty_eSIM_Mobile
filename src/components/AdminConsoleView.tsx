@@ -30,31 +30,37 @@ import {
   type EsimLifecycleOperation,
   type FirstyConnectionStatus,
   type FirstyErrorPayload,
+  type PackagePlan,
   type ProfileSummary,
   type WebhookEndpoint,
   type WebhookEventTypeItem,
 } from '../types/firsty';
+import { AdminShopDatabasePanel } from './AdminShopDatabasePanel';
 
 interface AdminConsoleViewProps {
   status: FirstyConnectionStatus | null;
   profiles: ProfileSummary[];
   webhooks: WebhookEndpoint[];
+  catalogPackages?: PackagePlan[];
   activeTheme: ThemeId;
   onSelectTheme: (themeId: ThemeId) => void;
   adminToken: string | null;
   onAdminTokenChange: (token: string | null) => void;
   onRefreshData: () => void;
+  onNavigate: (path: string) => void;
 }
 
 export function AdminConsoleView({
   status,
   profiles,
   webhooks,
+  catalogPackages = [],
   activeTheme,
   onSelectTheme,
   adminToken,
   onAdminTokenChange,
   onRefreshData,
+  onNavigate,
 }: AdminConsoleViewProps) {
   const [authStatus, setAuthStatus] = useState<AdminAuthStatus | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -353,6 +359,15 @@ export function AdminConsoleView({
           })}
         </div>
       </section>
+
+      {/* Section 1.5: SQLite Database (Import/Export) & Customer Storefront / Stripe */}
+      {authStatus?.authenticated && adminToken && (
+        <AdminShopDatabasePanel
+          adminToken={adminToken}
+          catalogPackages={catalogPackages}
+          onNavigate={onNavigate}
+        />
+      )}
 
       {/* Section 2: Privileged Admin Operations Gate */}
       <section className="bg-surface border border-line rounded-xl lg:rounded-md p-5 lg:p-6 space-y-5">

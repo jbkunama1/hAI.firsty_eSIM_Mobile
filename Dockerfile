@@ -24,6 +24,7 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV PORT=8111
+ENV SQLITE_DB_PATH=/app/data/highfish.sqlite
 
 COPY package.json package-lock.json* ./
 RUN if [ -f package-lock.json ]; then \
@@ -37,9 +38,10 @@ COPY server.ts ./server.ts
 COPY src/server ./src/server
 COPY src/types ./src/types
 
-RUN chown -R node:node /app
+RUN mkdir -p /app/data && chown -R node:node /app
 USER node
 
+VOLUME ["/app/data"]
 EXPOSE 8111
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \

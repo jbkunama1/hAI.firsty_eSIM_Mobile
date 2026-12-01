@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Send,
   Shield,
+  ShoppingBag,
   Webhook,
 } from 'lucide-react';
 import {
@@ -42,6 +43,8 @@ import { ApiIntegrationView } from './components/ApiIntegrationView';
 import { AdminConsoleView } from './components/AdminConsoleView';
 import { ThemeSwitcherModal } from './components/ThemeSwitcherModal';
 import { SiteAuthGate } from './components/SiteAuthGate';
+import { ShopStorefrontView } from './components/ShopStorefrontView';
+import { ShopOrderReceiptView } from './components/ShopOrderReceiptView';
 
 type TabId = 'order' | 'inventory' | 'catalog' | 'integration' | 'admin';
 
@@ -84,9 +87,26 @@ const NAV_ITEMS: Array<{
 ];
 
 export default function App() {
+  const [pathname, setPathname] = useState<string>(() => window.location.pathname || '/');
   const [activeTab, setActiveTab] = useState<TabId>('order');
   const [activeTheme, setActiveTheme] = useState<ThemeId>(() => getInitialTheme());
   const [themeModalOpen, setThemeModalOpen] = useState(false);
+
+  const navigate = useCallback((nextPath: string) => {
+    const cleanTarget = nextPath.startsWith('/') ? nextPath : `/${nextPath}`;
+    const currentFull = `${window.location.pathname}${window.location.search}`;
+    if (currentFull !== cleanTarget) {
+      window.history.pushState({}, '', cleanTarget);
+    }
+    setPathname(window.location.pathname || '/');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => setPathname(window.location.pathname || '/');
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const [sessionToken, setSessionTokenState] = useState<string | null>(null);
   const [siteAuthStatus, setSiteAuthStatus] = useState<AdminAuthStatus | null>(null);
@@ -282,6 +302,45 @@ export default function App() {
     setActiveTab('inventory');
   };
 
+  // Public Customer Storefront routes (/shop and /shop/order/:orderToken)
+  if (pathname === '/shop' || pathname === '/shop/') {
+    return (
+      <>
+        <ShopStorefrontView
+          activeTheme={activeTheme}
+          onOpenThemePicker={() => setThemeModalOpen(true)}
+          onNavigate={navigate}
+        />
+        <ThemeSwitcherModal
+          open={themeModalOpen}
+          activeTheme={activeTheme}
+          onSelectTheme={setActiveTheme}
+          onClose={() => setThemeModalOpen(false)}
+        />
+      </>
+    );
+  }
+
+  const orderMatch = /^\/shop\/order\/([a-f0-9]{40,128})\/?$/.exec(pathname);
+  if (orderMatch) {
+    return (
+      <>
+        <ShopOrderReceiptView
+          orderToken={orderMatch[1]}
+          activeTheme={activeTheme}
+          onOpenThemePicker={() => setThemeModalOpen(true)}
+          onNavigate={navigate}
+        />
+        <ThemeSwitcherModal
+          open={themeModalOpen}
+          activeTheme={activeTheme}
+          onSelectTheme={setActiveTheme}
+          onClose={() => setThemeModalOpen(false)}
+        />
+      </>
+    );
+  }
+
   if (!isAuthenticated) {
     return (
       <>
@@ -290,6 +349,7 @@ export default function App() {
           loading={siteAuthLoading}
           activeTheme={activeTheme}
           onOpenThemePicker={() => setThemeModalOpen(true)}
+          onOpenShop={() => navigate('/shop')}
           onAuthenticated={handleAuthenticated}
         />
         <ThemeSwitcherModal
@@ -348,6 +408,15 @@ export default function App() {
               <span className="truncate">{currentThemeDef.name}</span>
             </span>
             <span className="text-[11px] text-ink-muted shrink-0">Theme</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate('/shop')}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-accent bg-accent-soft rounded-md hover:opacity-90 transition-opacity"
+          >
+            <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+            <span>Customer Storefront</span>
           </button>
 
           <button
@@ -509,6 +578,7 @@ export default function App() {
               status={status}
               profiles={profiles}
               webhooks={webhooks}
+              catalogPackages={catalogPackages}
               activeTheme={activeTheme}
               onSelectTheme={setActiveTheme}
               adminToken={sessionToken}
@@ -520,6 +590,7 @@ export default function App() {
                 }
               }}
               onRefreshData={() => void loadAll()}
+              onNavigate={navigate}
             />
           )}
         </main>

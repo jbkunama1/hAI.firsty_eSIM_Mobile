@@ -270,3 +270,123 @@ export interface McpServerStatus {
   sessionAuthSupported: boolean;
   tools: McpToolInfo[];
 }
+
+export type ShopCheckoutMode = 'sandbox_demo' | 'stripe';
+
+export type ShopDesignId =
+  | 'atlas-editorial'
+  | 'obsidian-velocity'
+  | 'swiss-telco'
+  | 'horizon-bento'
+  | 'nordic-minimal';
+
+export interface ShopFeatureHighlight {
+  title: string;
+  detail: string;
+}
+
+export interface ShopSettings {
+  storeName: string;
+  tagline: string;
+  currency: string;
+  checkoutMode: ShopCheckoutMode;
+  shopEnabled: boolean;
+  designTemplate: ShopDesignId;
+  announcementText: string;
+  heroEyebrow: string;
+  heroHeadline: string;
+  heroCtaLabel: string;
+  heroImageUrl: string;
+  accentColor: string;
+  supportEmail: string;
+  footerNote: string;
+  featureHighlights: ShopFeatureHighlight[];
+  updatedAt: string;
+}
+
+export interface ShopProduct {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  region: string;
+  countriesSummary: string;
+  dataLabel: string;
+  validityLabel: string;
+  speedLabel: string;
+  badgeText: string;
+  planReference: string;
+  esimVariant: string;
+  priceCents: number;
+  currency: string;
+  active: boolean;
+  featured: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ShopOrder {
+  id: string;
+  orderToken: string;
+  productId: string;
+  productName: string;
+  planReference: string;
+  esimVariant: string;
+  customerName: string;
+  customerEmail: string;
+  amountCents: number;
+  currency: string;
+  paymentProvider: 'sandbox_demo' | 'stripe';
+  paymentStatus: 'demo_free' | 'pending' | 'paid' | 'failed';
+  fulfillmentStatus: 'pending' | 'provisioned' | 'failed';
+  stripeSessionId: string | null;
+  profileReference: string | null;
+  esimReference: string | null;
+  iccid: string | null;
+  packageReference: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StripeIntegrationStatus {
+  secretKeyConfigured: boolean;
+  webhookSecretConfigured: boolean;
+  recommendedWebhookUrl: string | null;
+}
+
+export interface PublicShopCatalogResponse {
+  settings: ShopSettings;
+  stripeReady: boolean;
+  products: ShopProduct[];
+}
+
+export interface PublicOrderReceiptResponse {
+  order: ShopOrder;
+  isSandbox: boolean;
+  installLinks: EsimInstallLinks | null;
+  usage: EsimUsageData | null;
+}
+
+export interface AdminShopOverviewResponse {
+  settings: ShopSettings;
+  stripe: StripeIntegrationStatus;
+  products: ShopProduct[];
+  orders: ShopOrder[];
+  dbStats: {
+    dbPath: string;
+    fileSizeBytes: number;
+    productCount: number;
+    orderCount: number;
+  };
+}
+
+export interface SqliteJsonExportPayload {
+  version: 1;
+  exportedAt: string;
+  settings: ShopSettings;
+  products: ShopProduct[];
+  orders: ShopOrder[];
+}
+

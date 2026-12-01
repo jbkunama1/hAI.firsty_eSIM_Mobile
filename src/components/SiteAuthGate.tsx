@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Eye, EyeOff, KeyRound, Loader2, Lock, Palette } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Loader2, Lock, Palette, ShoppingBag } from 'lucide-react';
 import { claimAdminAccount, loginAdmin } from '../lib/api';
 import { THEMES, type ThemeId } from '../lib/themes';
 import type { AdminAuthStatus } from '../types/firsty';
@@ -9,6 +9,7 @@ interface SiteAuthGateProps {
   loading: boolean;
   activeTheme: ThemeId;
   onOpenThemePicker: () => void;
+  onOpenShop?: () => void;
   onAuthenticated: (token: string, mode: 'env' | 'claimed', expiresAt: string) => void;
 }
 
@@ -17,6 +18,7 @@ export function SiteAuthGate({
   loading,
   activeTheme,
   onOpenThemePicker,
+  onOpenShop,
   onAuthenticated,
 }: SiteAuthGateProps) {
   const [password, setPassword] = useState('');
@@ -78,14 +80,26 @@ export function SiteAuthGate({
         <span className="text-base font-bold tracking-tight text-ink whitespace-nowrap shrink-0">
           highfish AI
         </span>
-        <button
-          type="button"
-          onClick={onOpenThemePicker}
-          className="inline-flex items-center gap-2 px-3 py-2 min-h-[44px] lg:min-h-0 text-xs font-medium text-ink-secondary bg-canvas border border-line rounded-lg lg:rounded-md hover:bg-surface-muted transition-colors whitespace-nowrap shrink-0"
-        >
-          <Palette className="w-4 h-4 text-accent" />
-          <span>{currentTheme.name}</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {onOpenShop && (
+            <button
+              type="button"
+              onClick={onOpenShop}
+              className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] lg:min-h-0 text-xs font-medium text-accent bg-accent-soft rounded-lg lg:rounded-md hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+            >
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span>eSIM Shop</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenThemePicker}
+            className="inline-flex items-center gap-2 px-3 py-2 min-h-[44px] lg:min-h-0 text-xs font-medium text-ink-secondary bg-canvas border border-line rounded-lg lg:rounded-md hover:bg-surface-muted transition-colors whitespace-nowrap shrink-0"
+          >
+            <Palette className="w-4 h-4 text-accent" />
+            <span className="hidden sm:inline">{currentTheme.name}</span>
+          </button>
+        </div>
       </header>
 
       <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
