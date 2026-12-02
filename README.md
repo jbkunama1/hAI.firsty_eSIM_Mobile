@@ -41,16 +41,14 @@ cp .env.example .env
 
 ### 3. Run with Docker Compose
 
+Pull and start the prebuilt multi-arch image (`ghcr.io/jbkunama1/hai.firsty_esim_mobile:latest`):
+
 ```bash
+docker compose pull
 docker compose up -d
 ```
 
-To pull the prebuilt multi-arch image (`linux/amd64`, `linux/arm64`) published to GitHub Container Registry on every push to `main`:
-
-```bash
-GHCR_OWNER=<your-github-username> GHCR_IMAGE=<your-repo-name> docker compose pull
-GHCR_OWNER=<your-github-username> GHCR_IMAGE=<your-repo-name> docker compose up -d
-```
+If your GHCR package is private, either set its visibility to **Public** on GitHub or add `ghcr.io` with a GitHub PAT (`read:packages`) under **Portainer → Registries**.
 
 The app will be available at:
 - Operator Dashboard & Admin Console: `http://localhost:8111/`

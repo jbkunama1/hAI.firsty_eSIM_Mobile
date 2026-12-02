@@ -1,6 +1,6 @@
 services:
   highfish-firsty:
-    image: ghcr.io/${GHCR_OWNER:-your-github-owner}/${GHCR_IMAGE:-your-repo-name}:${IMAGE_TAG:-latest}
+    image: ghcr.io/jbkunama1/hai.firsty_esim_mobile:latest
     build:
       context: .
       dockerfile: Dockerfile

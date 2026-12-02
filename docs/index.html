@@ -861,8 +861,8 @@ docker compose up -d</code></pre>
                 <span class="mono">2. Pull prebuilt GHCR image</span>
                 <button type="button" class="copy-btn" data-copy="cmd-ghcr">Copy</button>
               </div>
-              <pre id="cmd-ghcr"><code>GHCR_OWNER=&lt;owner&gt; GHCR_IMAGE=&lt;repo&gt; docker compose pull
-GHCR_OWNER=&lt;owner&gt; GHCR_IMAGE=&lt;repo&gt; docker compose up -d
+              <pre id="cmd-ghcr"><code>docker pull ghcr.io/jbkunama1/hai.firsty_esim_mobile:latest
+docker compose up -d
 # Storefront: http://localhost:8111/shop
 # Healthcheck: http://localhost:8111/healthz</code></pre>
             </div>
