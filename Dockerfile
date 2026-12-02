@@ -7,9 +7,9 @@ WORKDIR /app
 
 COPY package.json package-lock.json* ./
 RUN if [ -f package-lock.json ]; then \
-      npm ci --no-audit --no-fund; \
+      npm ci --legacy-peer-deps --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund; \
     else \
-      npm install --no-audit --no-fund; \
+      npm install --legacy-peer-deps --no-audit --no-fund; \
     fi
 
 COPY index.html metadata.json tsconfig.json vite.config.ts server.ts ./
@@ -28,9 +28,9 @@ ENV SQLITE_DB_PATH=/app/data/highfish.sqlite
 
 COPY package.json package-lock.json* ./
 RUN if [ -f package-lock.json ]; then \
-      npm ci --omit=dev --no-audit --no-fund; \
+      npm ci --omit=dev --legacy-peer-deps --no-audit --no-fund || npm install --omit=dev --legacy-peer-deps --no-audit --no-fund; \
     else \
-      npm install --omit=dev --no-audit --no-fund; \
+      npm install --omit=dev --legacy-peer-deps --no-audit --no-fund; \
     fi
 
 COPY --from=builder /app/dist ./dist
