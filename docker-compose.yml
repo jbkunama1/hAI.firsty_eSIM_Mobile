@@ -8,12 +8,21 @@ services:
     restart: unless-stopped
     ports:
       - "8111:8111"
-    env_file:
-      - .env
     environment:
       NODE_ENV: production
       PORT: "8111"
       SQLITE_DB_PATH: /app/data/highfish.sqlite
+      APP_URL: ${APP_URL:-}
+      FIRSTY_CLIENT_ID: ${FIRSTY_CLIENT_ID:-}
+      FIRSTY_CLIENT_SECRET: ${FIRSTY_CLIENT_SECRET:-}
+      SITE_PASSWORD: ${SITE_PASSWORD:-}
+      ADMIN_PASSCODE: ${ADMIN_PASSCODE:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      TELEGRAM_ALLOWED_CHAT_IDS: ${TELEGRAM_ALLOWED_CHAT_IDS:-}
+      MCP_API_KEY: ${MCP_API_KEY:-}
     volumes:
       - highfish_sqlite_data:/app/data
     networks:

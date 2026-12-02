@@ -16,4 +16,5 @@ data
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
-
+docs
+README.md

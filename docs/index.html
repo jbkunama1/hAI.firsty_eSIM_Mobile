@@ -1,0 +1,1131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>highfish AI — Firsty eSIM Platform & Storefront</title>
+    <meta
+      name="description"
+      content="All-in-one Firsty Connect v3 eSIM operations dashboard, customizable customer storefront with 5 marketing designs, SQLite persistence, Telegram Bot, MCP server, and Docker container."
+    />
+    <meta property="og:title" content="highfish AI — Firsty eSIM Platform & Storefront" />
+    <meta
+      property="og:description"
+      content="Self-hosted Firsty Connect v3 eSIM platform with customer storefront, trip plan matcher, Stripe Checkout, SQLite backup/restore, Telegram Bot, and MCP server."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #fafaf9;
+        --surface: #ffffff;
+        --surface-muted: #f4f4f1;
+        --ink: #0f172a;
+        --ink-secondary: #475569;
+        --ink-muted: #64748b;
+        --line: #e2e8f0;
+        --line-subtle: #f1f5f9;
+        --accent: #0f766e;
+        --accent-hover: #115e59;
+        --accent-soft: #f0fdfa;
+        --accent-fg: #ffffff;
+        --code-bg: #0f172a;
+        --code-ink: #e2e8f0;
+      }
+
+      [data-theme="dark"] {
+        --bg: #09090b;
+        --surface: #121215;
+        --surface-muted: #1a1a1f;
+        --ink: #f8fafc;
+        --ink-secondary: #cbd5e1;
+        --ink-muted: #94a3b8;
+        --line: #27272a;
+        --line-subtle: #1e1e22;
+        --accent: #14b8a6;
+        --accent-hover: #2dd4bf;
+        --accent-soft: #042f2e;
+        --accent-fg: #042f2e;
+        --code-bg: #111114;
+        --code-ink: #e2e8f0;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      code,
+      pre,
+      .mono {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-variant-numeric: tabular-nums;
+      }
+
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+
+      a:hover {
+        text-decoration: underline;
+      }
+
+      .container {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+
+      /* Header */
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        background: color-mix(in srgb, var(--surface) 92%, transparent);
+        backdrop-filter: blur(10px);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .nav-bar {
+        height: 64px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+      }
+
+      .brand {
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+
+      .brand span {
+        color: var(--accent);
+      }
+
+      nav {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+      }
+
+      nav a {
+        color: var(--ink-secondary);
+        font-size: 14px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      nav a:hover {
+        color: var(--ink);
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+
+      .nav-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 42px;
+        padding: 10px 18px;
+        font-size: 13px;
+        font-weight: 600;
+        font-family: inherit;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        cursor: pointer;
+        transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+        white-space: nowrap;
+      }
+
+      .btn:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .btn-primary {
+        background: var(--accent);
+        color: var(--accent-fg);
+      }
+
+      .btn-primary:hover {
+        background: var(--accent-hover);
+        text-decoration: none;
+      }
+
+      .btn-secondary {
+        background: var(--surface);
+        color: var(--ink);
+        border-color: var(--line);
+      }
+
+      .btn-secondary:hover {
+        background: var(--surface-muted);
+        text-decoration: none;
+      }
+
+      /* Hero */
+      .hero {
+        padding: 72px 0 48px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .hero-grid {
+        display: grid;
+        grid-template-columns: 1.25fr 0.75fr;
+        gap: 48px;
+        align-items: end;
+      }
+
+      .eyebrow {
+        margin: 0 0 14px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--accent);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(2.15rem, 4.2vw, 3.35rem);
+        line-height: 1.08;
+        letter-spacing: -0.03em;
+        text-wrap: balance;
+      }
+
+      .hero-lead {
+        margin: 20px 0 0;
+        font-size: 16px;
+        color: var(--ink-secondary);
+        max-width: 62ch;
+      }
+
+      .hero-cta {
+        margin-top: 28px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      .spec-sheet {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--surface);
+        padding: 20px 22px;
+      }
+
+      .spec-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 16px;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--line-subtle);
+        font-size: 13px;
+      }
+
+      .spec-row:first-child {
+        padding-top: 0;
+      }
+
+      .spec-row:last-child {
+        padding-bottom: 0;
+        border-bottom: none;
+      }
+
+      .spec-key {
+        color: var(--ink-muted);
+      }
+
+      .spec-val {
+        font-weight: 600;
+        text-align: right;
+      }
+
+      /* Interactive Trip Finder Demo */
+      .section {
+        padding: 64px 0;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .section-header {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-bottom: 28px;
+      }
+
+      h2 {
+        margin: 0;
+        font-size: clamp(1.45rem, 2.5vw, 2rem);
+        letter-spacing: -0.025em;
+        line-height: 1.2;
+      }
+
+      .section-sub {
+        margin: 0;
+        font-size: 15px;
+        color: var(--ink-secondary);
+        max-width: 66ch;
+      }
+
+      .finder-card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 28px;
+      }
+
+      .finder-form {
+        display: flex;
+        gap: 12px;
+        margin-top: 14px;
+      }
+
+      .finder-input {
+        flex: 1;
+        min-height: 46px;
+        padding: 10px 16px;
+        font-size: 15px;
+        font-family: inherit;
+        color: var(--ink);
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+      }
+
+      .finder-examples {
+        margin-top: 12px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        font-size: 13px;
+        color: var(--ink-muted);
+      }
+
+      .example-link {
+        background: none;
+        border: none;
+        padding: 0;
+        font: inherit;
+        color: var(--ink-secondary);
+        cursor: pointer;
+      }
+
+      .example-link:hover {
+        color: var(--accent);
+        text-decoration: underline;
+      }
+
+      .finder-result {
+        margin-top: 22px;
+        padding-top: 22px;
+        border-top: 1px solid var(--line);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 24px;
+        flex-wrap: wrap;
+      }
+
+      .result-meta {
+        font-size: 12px;
+        color: var(--accent);
+        font-weight: 600;
+      }
+
+      .result-title {
+        margin: 4px 0 6px;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .result-reason {
+        margin: 0;
+        font-size: 14px;
+        color: var(--ink-secondary);
+        max-width: 60ch;
+      }
+
+      .result-specs {
+        margin-top: 10px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 18px;
+        font-size: 13px;
+        color: var(--ink-muted);
+      }
+
+      .result-specs strong {
+        color: var(--ink);
+      }
+
+      /* Capability Pillars */
+      .pillars-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 32px;
+      }
+
+      .pillar-num {
+        margin: 0 0 8px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--accent);
+      }
+
+      .pillar h3 {
+        margin: 0 0 8px;
+        font-size: 16px;
+        font-weight: 600;
+      }
+
+      .pillar p {
+        margin: 0;
+        font-size: 14px;
+        color: var(--ink-secondary);
+      }
+
+      /* Designs Showcase List */
+      .designs-grid {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 16px;
+      }
+
+      .design-card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .design-swatches {
+        display: flex;
+        gap: 6px;
+      }
+
+      .swatch {
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        border: 1px solid rgba(128, 128, 128, 0.25);
+      }
+
+      .design-card h3 {
+        margin: 4px 0 0;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .design-card p {
+        margin: 0;
+        font-size: 12px;
+        color: var(--ink-muted);
+        line-height: 1.5;
+      }
+
+      /* Deploy & Endpoints */
+      .deploy-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 28px;
+      }
+
+      .code-box {
+        background: var(--code-bg);
+        color: var(--code-ink);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        overflow: hidden;
+      }
+
+      .code-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 16px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        font-size: 12px;
+        color: #94a3b8;
+      }
+
+      .copy-btn {
+        background: transparent;
+        color: #e2e8f0;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 6px;
+        padding: 4px 10px;
+        font-size: 12px;
+        font-family: inherit;
+        cursor: pointer;
+      }
+
+      .copy-btn:hover {
+        border-color: #ffffff;
+      }
+
+      pre {
+        margin: 0;
+        padding: 16px;
+        overflow-x: auto;
+        font-size: 12.5px;
+        line-height: 1.6;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        overflow: hidden;
+        font-size: 13.5px;
+      }
+
+      th,
+      td {
+        text-align: left;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line-subtle);
+      }
+
+      th {
+        background: var(--surface-muted);
+        color: var(--ink-muted);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      tr:last-child td {
+        border-bottom: none;
+      }
+
+      .notice {
+        margin-top: 28px;
+        padding: 16px 20px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--surface);
+        font-size: 13.5px;
+        color: var(--ink-secondary);
+      }
+
+      footer {
+        padding: 32px 0;
+        font-size: 13px;
+        color: var(--ink-muted);
+      }
+
+      .footer-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      @media (max-width: 960px) {
+        .hero-grid,
+        .deploy-grid,
+        .pillars-grid {
+          grid-template-columns: 1fr;
+        }
+        .designs-grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        nav {
+          display: none;
+        }
+      }
+
+      @media (max-width: 600px) {
+        .finder-form {
+          flex-direction: column;
+        }
+        .designs-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="container nav-bar">
+        <a href="#top" class="brand">highfish <span>AI</span></a>
+        <nav aria-label="Primary navigation">
+          <a href="#trip-finder">Trip Finder</a>
+          <a href="#capabilities">Capabilities</a>
+          <a href="#designs">Storefront Designs</a>
+          <a href="#deploy">Docker Deploy</a>
+          <a href="#endpoints">Endpoints</a>
+        </nav>
+        <div class="nav-actions">
+          <button type="button" id="theme-toggle" class="btn btn-secondary" aria-label="Toggle color theme">
+            Dark Mode
+          </button>
+          <a href="#deploy" class="btn btn-primary">Deploy Container</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- Hero -->
+      <section class="hero">
+        <div class="container hero-grid">
+          <div>
+            <p class="eyebrow">Firsty Connect v3 · Self-Hosted eSIM Platform</p>
+            <h1>Provision travel eSIMs, run a customizable storefront, and automate via MCP.</h1>
+            <p class="hero-lead">
+              highfish AI bundles a password-protected Firsty operator console, a public customer
+              storefront with 5 marketing designs, native SQLite backup &amp; restore, Stripe
+              Checkout, a Telegram Bot, and a Streamable HTTP MCP server inside one Node 22 Docker
+              container.
+            </p>
+            <div class="hero-cta">
+              <a href="#trip-finder" class="btn btn-primary">Try the Trip Plan Finder</a>
+              <a href="#deploy" class="btn btn-secondary">Docker &amp; GHCR Setup</a>
+            </div>
+          </div>
+
+          <aside class="spec-sheet" aria-label="Platform technical summary">
+            <div class="spec-row">
+              <span class="spec-key">Runtime</span>
+              <span class="spec-val mono">Node 22 · TypeScript</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-key">Docker Port</span>
+              <span class="spec-val mono">8111</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-key">Docker Network</span>
+              <span class="spec-val mono">highfishNetwork</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-key">Persistence</span>
+              <span class="spec-val mono">SQLite (/app/data)</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-key">Demo Catalog</span>
+              <span class="spec-val mono">15 tariffs · 7 regions</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-key">Automation</span>
+              <span class="spec-val mono">Telegram Bot · /mcp</span>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Interactive Trip Finder Preview -->
+      <section id="trip-finder" class="section">
+        <div class="container">
+          <div class="section-header">
+            <h2>Interactive Storefront Trip Finder</h2>
+            <p class="section-sub">
+              Test the storefront's instant destination matcher right here. Customers describe where
+              they travel and stay, and the storefront pushes them directly to the concrete plan.
+            </p>
+          </div>
+
+          <div class="finder-card">
+            <label for="gh-trip-input" style="display: block; font-size: 16px; font-weight: 600;">
+              Where do you travel, where do you stay?
+            </label>
+            <form id="gh-trip-form" class="finder-form">
+              <input
+                id="gh-trip-input"
+                type="text"
+                class="finder-input"
+                placeholder="e.g. Tokyo 10 days, Switzerland &amp; Italy 2 weeks, New York 5 days business, Dubai..."
+                value="Tokyo 10 days"
+              />
+              <button type="submit" class="btn btn-primary">Find Concrete Plan</button>
+            </form>
+
+            <div class="finder-examples">
+              <span>Examples:</span>
+              <button type="button" class="example-link" data-example="Tokyo 10 days">Tokyo 10 days</button>
+              <span aria-hidden="true">·</span>
+              <button type="button" class="example-link" data-example="Switzerland & Italy 2 weeks">Switzerland &amp; Italy 2 weeks</button>
+              <span aria-hidden="true">·</span>
+              <button type="button" class="example-link" data-example="New York 5 days business">New York 5 days business</button>
+              <span aria-hidden="true">·</span>
+              <button type="button" class="example-link" data-example="Dubai & Abu Dhabi">Dubai &amp; Abu Dhabi</button>
+              <span aria-hidden="true">·</span>
+              <button type="button" class="example-link" data-example="Sydney 3 weeks">Sydney 3 weeks</button>
+              <span aria-hidden="true">·</span>
+              <button type="button" class="example-link" data-example="London and Tokyo 2 weeks">London &amp; Tokyo 2 weeks</button>
+            </div>
+
+            <div id="gh-trip-result" class="finder-result" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Numbered Capabilities -->
+      <section id="capabilities" class="section">
+        <div class="container">
+          <div class="section-header">
+            <h2>Core Platform Capabilities</h2>
+            <p class="section-sub">
+              Built for real Firsty Connect v3 partner workflows — keeping credentials server-side
+              while giving customers a fast checkout and install experience.
+            </p>
+          </div>
+
+          <div class="pillars-grid">
+            <article class="pillar">
+              <p class="pillar-num mono">01.</p>
+              <h3>Firsty Provisioning &amp; Live Usage</h3>
+              <p>
+                Order profiles and data packages, display QR &amp; Apple/Android one-tap install
+                links, monitor consumed vs. total package data with live progress bars, and execute
+                lifecycle operations.
+              </p>
+            </article>
+
+            <article class="pillar">
+              <p class="pillar-num mono">02.</p>
+              <h3>Visual Storefront Designer</h3>
+              <p>
+                Edit headlines, announcement banners, hero imagery, brand accent colors, value
+                highlights, and regional tariffs directly in the password-protected Admin Console.
+              </p>
+            </article>
+
+            <article class="pillar">
+              <p class="pillar-num mono">03.</p>
+              <h3>Sandbox Demo &amp; Stripe Checkout</h3>
+              <p>
+                Test end-to-end fulfillment with zero payment friction using free Firsty sandbox
+                eSIMs, or add a Stripe secret key to accept live customer payments.
+              </p>
+            </article>
+
+            <article class="pillar">
+              <p class="pillar-num mono">04.</p>
+              <h3>SQLite Backup &amp; Restore</h3>
+              <p>
+                Powered by Node 22's built-in <code class="mono">node:sqlite</code> with persistent
+                Docker volumes plus one-click JSON and binary <code class="mono">.sqlite</code>
+                export and import.
+              </p>
+            </article>
+
+            <article class="pillar">
+              <p class="pillar-num mono">05.</p>
+              <h3>Telegram Bot &amp; MCP Server</h3>
+              <p>
+                Control Firsty eSIMs from authorized Telegram chats or connect Cursor, Claude
+                Desktop, and automation agents over Streamable HTTP at <code class="mono">POST /mcp</code>.
+              </p>
+            </article>
+
+            <article class="pillar">
+              <p class="pillar-num mono">06.</p>
+              <h3>Mobile-First &amp; 5 Themes</h3>
+              <p>
+                Responsive mobile bottom-tab navigation, full-site password protection, and 5
+                calibrated light/dark themes across operator and storefront screens.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5 Storefront Marketing Designs -->
+      <section id="designs" class="section">
+        <div class="container">
+          <div class="section-header">
+            <h2>5 Switchable Storefront Marketing Designs</h2>
+            <p class="section-sub">
+              Switch layouts with one click in the Admin Storefront Designer or preview live via
+              <code class="mono">/shop?design=&lt;id&gt;</code>.
+            </p>
+          </div>
+
+          <div class="designs-grid">
+            <article class="design-card">
+              <div class="design-swatches" aria-hidden="true">
+                <span class="swatch" style="background: #fafaf9"></span>
+                <span class="swatch" style="background: #0f172a"></span>
+                <span class="swatch" style="background: #0f766e"></span>
+              </div>
+              <h3>Atlas Editorial</h3>
+              <p>Split 16:10 coastal hero, numbered capability pillars, and crisp editorial cards.</p>
+            </article>
+
+            <article class="design-card">
+              <div class="design-swatches" aria-hidden="true">
+                <span class="swatch" style="background: #09090b"></span>
+                <span class="swatch" style="background: #18181b"></span>
+                <span class="swatch" style="background: #06b6d4"></span>
+              </div>
+              <h3>Obsidian Velocity</h3>
+              <p>Dark obsidian twilight hero, global network stats strip, and asymmetric bento cards.</p>
+            </article>
+
+            <article class="design-card">
+              <div class="design-swatches" aria-hidden="true">
+                <span class="swatch" style="background: #ffffff"></span>
+                <span class="swatch" style="background: #f4f4f5"></span>
+                <span class="swatch" style="background: #dc2626"></span>
+              </div>
+              <h3>Swiss Telco Grid</h3>
+              <p>Precision typographic header paired with a full-width desktop tariff comparison matrix.</p>
+            </article>
+
+            <article class="design-card">
+              <div class="design-swatches" aria-hidden="true">
+                <span class="swatch" style="background: #f8fafc"></span>
+                <span class="swatch" style="background: #ffffff"></span>
+                <span class="swatch" style="background: #2563eb"></span>
+              </div>
+              <h3>Horizon Bento</h3>
+              <p>12-column alpine lounge hero with interactive 7-continent jump cards and tariff counts.</p>
+            </article>
+
+            <article class="design-card">
+              <div class="design-swatches" aria-hidden="true">
+                <span class="swatch" style="background: #fcfcfb"></span>
+                <span class="swatch" style="background: #f5f5f4"></span>
+                <span class="swatch" style="background: #15803d"></span>
+              </div>
+              <h3>Nordic Minimal</h3>
+              <p>Calm centered Scandinavian typography, generous whitespace, and focused search flow.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Docker Deployment -->
+      <section id="deploy" class="section">
+        <div class="container">
+          <div class="section-header">
+            <h2>One-Container Docker &amp; GHCR Deployment</h2>
+            <p class="section-sub">
+              Every push to <code class="mono">main</code> publishes a multi-arch
+              (<code class="mono">linux/amd64</code>, <code class="mono">linux/arm64</code>) image
+              to GitHub Container Registry.
+            </p>
+          </div>
+
+          <div class="deploy-grid">
+            <div class="code-box">
+              <div class="code-head">
+                <span class="mono">1. Prepare network &amp; launch</span>
+                <button type="button" class="copy-btn" data-copy="cmd-start">Copy</button>
+              </div>
+              <pre id="cmd-start"><code>docker network create highfishNetwork
+cp .env.example .env
+# Add FIRSTY_CLIENT_ID, FIRSTY_CLIENT_SECRET, SITE_PASSWORD
+docker compose up -d</code></pre>
+            </div>
+
+            <div class="code-box">
+              <div class="code-head">
+                <span class="mono">2. Pull prebuilt GHCR image</span>
+                <button type="button" class="copy-btn" data-copy="cmd-ghcr">Copy</button>
+              </div>
+              <pre id="cmd-ghcr"><code>GHCR_OWNER=&lt;owner&gt; GHCR_IMAGE=&lt;repo&gt; docker compose pull
+GHCR_OWNER=&lt;owner&gt; GHCR_IMAGE=&lt;repo&gt; docker compose up -d
+# Storefront: http://localhost:8111/shop
+# Healthcheck: http://localhost:8111/healthz</code></pre>
+            </div>
+          </div>
+
+          <div class="notice">
+            <strong>Firsty Test Network Notice:</strong> Demo storefront orders provision free
+            <code class="mono">sandbox</code> eSIMs (<code class="mono">SG050GB030DGLN</code>)
+            which cannot be installed on a physical phone. Add balance at
+            <a
+              href="https://partner-area.test.firsty.app/telco-billing/top-up"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Firsty Partner Billing</a
+            >
+            to issue real <code class="mono">travel_ota</code> eSIMs.
+          </div>
+        </div>
+      </section>
+
+      <!-- Endpoints Table -->
+      <section id="endpoints" class="section">
+        <div class="container">
+          <div class="section-header">
+            <h2>HTTP &amp; Integration Endpoints</h2>
+            <p class="section-sub">
+              Clean separation between the public customer storefront and password-gated operator APIs.
+            </p>
+          </div>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Route</th>
+                <th>Auth</th>
+                <th>Purpose</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">/</td>
+                <td>Site Password</td>
+                <td>Operator dashboard, inventory, QR install links, live usage, and Admin Console.</td>
+              </tr>
+              <tr>
+                <td class="mono">/shop</td>
+                <td>Public</td>
+                <td>Customer storefront with Trip Finder, 5 designs, and multi-continent tariffs.</td>
+              </tr>
+              <tr>
+                <td class="mono">/shop/order/:token</td>
+                <td>Order Token</td>
+                <td>Customer order receipt with QR install code and live data progress bar.</td>
+              </tr>
+              <tr>
+                <td class="mono">POST /mcp</td>
+                <td>Bearer MCP_API_KEY</td>
+                <td>Streamable HTTP Model Context Protocol server for AI assistants.</td>
+              </tr>
+              <tr>
+                <td class="mono">POST /api/telegram/webhook</td>
+                <td>Webhook Secret</td>
+                <td>Telegram Bot webhook for authorized chat IDs.</td>
+              </tr>
+              <tr>
+                <td class="mono">GET /healthz</td>
+                <td>Public</td>
+                <td>Docker healthcheck endpoint.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container footer-row">
+        <span>highfish AI · Firsty Connect v3 Integration</span>
+        <span class="mono">Port 8111 · highfishNetwork · SQLite</span>
+      </div>
+    </footer>
+
+    <script>
+      // Theme toggle
+      const themeBtn = document.getElementById("theme-toggle");
+      const rootEl = document.documentElement;
+      const savedTheme = localStorage.getItem("highfish-docs-theme");
+      if (savedTheme === "dark") {
+        rootEl.setAttribute("data-theme", "dark");
+        themeBtn.textContent = "Light Mode";
+      }
+      themeBtn.addEventListener("click", () => {
+        const isDark = rootEl.getAttribute("data-theme") === "dark";
+        if (isDark) {
+          rootEl.removeAttribute("data-theme");
+          localStorage.setItem("highfish-docs-theme", "light");
+          themeBtn.textContent = "Dark Mode";
+        } else {
+          rootEl.setAttribute("data-theme", "dark");
+          localStorage.setItem("highfish-docs-theme", "dark");
+          themeBtn.textContent = "Light Mode";
+        }
+      });
+
+      // Copy command buttons
+      document.querySelectorAll("[data-copy]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const target = document.getElementById(btn.getAttribute("data-copy"));
+          if (!target) return;
+          try {
+            await navigator.clipboard.writeText(target.textContent.trim());
+            const prev = btn.textContent;
+            btn.textContent = "Copied";
+            setTimeout(() => (btn.textContent = prev), 1500);
+          } catch {
+            btn.textContent = "Copy failed";
+          }
+        });
+      });
+
+      // Interactive Trip Finder Preview (mirrors storefront demo catalog)
+      const DEMO_PLANS = [
+        { name: "Global Nomad 50 GB", region: "Global", data: "50 GB", days: 30, speed: "5G / LTE", price: "$39", kw: ["global", "world", "worldwide", "weltweit", "multi"] },
+        { name: "Global Unlimited 15-Day Pass", region: "Global", data: "Unlimited", days: 15, speed: "5G Priority", price: "$44", kw: ["global", "unlimited", "world"] },
+        { name: "Global Transit 3 GB", region: "Global", data: "3 GB", days: 7, speed: "5G / LTE", price: "$9", kw: ["layover", "transit", "stopover"] },
+        { name: "Europe 5G Explorer 10 GB", region: "Europe", data: "10 GB", days: 30, speed: "5G / LTE", price: "$14", kw: ["europe", "europa", "switzerland", "schweiz", "zurich", "italy", "rome", "france", "paris", "germany", "spain", "uk", "london", "austria", "greece", "portugal"] },
+        { name: "Europe City Break 5 GB", region: "Europe", data: "5 GB", days: 15, speed: "5G / LTE", price: "$9", kw: ["berlin", "amsterdam", "madrid", "vienna", "prague", "weekend", "wochenende", "city"] },
+        { name: "Europe Power Traveler 50 GB", region: "Europe", data: "50 GB", days: 30, speed: "5G Priority", price: "$29", kw: ["europe", "50gb", "remote", "streaming", "hotspot"] },
+        { name: "North America 20 GB", region: "North America", data: "20 GB", days: 30, speed: "5G / LTE", price: "$22", kw: ["north america", "canada", "mexico", "toronto", "vancouver", "usa", "california", "florida", "new york"] },
+        { name: "USA Business Unlimited 7d", region: "North America", data: "Unlimited", days: 7, speed: "5G Priority", price: "$19", kw: ["usa", "new york", "nyc", "san francisco", "miami", "chicago", "business", "conference"] },
+        { name: "Japan & Korea Express 5 GB", region: "Asia-Pacific", data: "5 GB", days: 15, speed: "5G / LTE", price: "$11", kw: ["japan", "tokyo", "kyoto", "osaka", "korea", "seoul", "busan"] },
+        { name: "Asia-Pacific 50 GB", region: "Asia-Pacific", data: "50 GB", days: 30, speed: "5G / LTE", price: "$28", kw: ["asia", "asien", "singapore", "thailand", "bangkok", "bali", "vietnam", "taiwan", "hong kong", "malaysia"] },
+        { name: "Latin America Connect 10 GB", region: "Latin America", data: "10 GB", days: 30, speed: "4G LTE / 5G", price: "$24", kw: ["brazil", "rio", "argentina", "chile", "colombia", "peru", "latin america", "south america"] },
+        { name: "Caribbean & LatAm 3 GB", region: "Latin America", data: "3 GB", days: 15, speed: "4G LTE", price: "$13", kw: ["caribbean", "karibik", "bahamas", "jamaica", "punta cana", "costa rica"] },
+        { name: "Dubai, Gulf & MENA 10 GB", region: "Middle East & Africa", data: "10 GB", days: 30, speed: "5G / LTE", price: "$21", kw: ["dubai", "abu dhabi", "uae", "qatar", "doha", "saudi", "oman", "egypt", "mena"] },
+        { name: "Africa Explorer 5 GB", region: "Middle East & Africa", data: "5 GB", days: 15, speed: "4G LTE / 5G", price: "$19", kw: ["africa", "south africa", "cape town", "kenya", "morocco", "tanzania", "safari"] },
+        { name: "Australia & New Zealand 25 GB", region: "Oceania", data: "25 GB", days: 30, speed: "5G / LTE", price: "$25", kw: ["australia", "sydney", "melbourne", "new zealand", "auckland", "queenstown", "oceania"] },
+      ];
+
+      function parseDays(text) {
+        const lower = text.toLowerCase();
+        if (/\b(weekend|wochenende|layover)\b/.test(lower)) return 3;
+        const d = lower.match(/\b(\d{1,3})\s*(?:days?|d|tage)\b/);
+        if (d) return parseInt(d[1], 10);
+        const w = lower.match(/\b(\d{1,2})\s*(?:weeks?|wochen)\b/);
+        if (w) return parseInt(w[1], 10) * 7;
+        const m = lower.match(/\b(\d{1,2})\s*(?:months?|monate)\b/);
+        if (m) return parseInt(m[1], 10) * 30;
+        return null;
+      }
+
+      function findPlan(query) {
+        const lower = query.toLowerCase().trim();
+        if (!lower) return null;
+        const stayDays = parseDays(lower);
+        const matchedRegions = new Set();
+        DEMO_PLANS.forEach((p) => {
+          if (p.region !== "Global" && p.kw.some((k) => lower.includes(k))) {
+            matchedRegions.add(p.region);
+          }
+        });
+        const multiRegion = matchedRegions.size >= 2;
+
+        const scored = DEMO_PLANS.map((p) => {
+          let score = 0;
+          if (multiRegion && p.region === "Global") score += 90;
+          p.kw.forEach((k) => {
+            if (lower.includes(k)) score += 35;
+          });
+          if (stayDays !== null) {
+            if (p.days >= stayDays) {
+              score += 20 + (p.days - stayDays <= 6 ? 12 : 4);
+            } else {
+              score -= 28;
+            }
+          }
+          if (lower.includes("unlimited") && p.data === "Unlimited") score += 35;
+          if (lower.includes("business") && p.name.includes("Business")) score += 30;
+          if (p.region === "Global") score += 5;
+          return { p, score };
+        }).sort((a, b) => b.score - a.score);
+
+        return { plan: scored[0].p, stayDays, multiRegion };
+      }
+
+      const tripInput = document.getElementById("gh-trip-input");
+      const tripForm = document.getElementById("gh-trip-form");
+      const tripResult = document.getElementById("gh-trip-result");
+
+      function renderResult() {
+        const q = tripInput.value.trim();
+        const match = findPlan(q);
+        tripResult.textContent = "";
+
+        if (!match) {
+          const emptyP = document.createElement("p");
+          emptyP.className = "result-reason";
+          emptyP.textContent =
+            "Enter any destination or stay duration above to see the concrete recommended tariff.";
+          tripResult.appendChild(emptyP);
+          return;
+        }
+
+        const { plan, stayDays, multiRegion } = match;
+        const reason = multiRegion
+          ? "Your trip crosses multiple continents — a single Global eSIM covers every stop without swapping profiles."
+          : stayDays
+            ? `Matches "${q}" with ${plan.data} valid for ${plan.days} Days — sized to cover your ${stayDays}-day stay.`
+            : `Direct ${plan.region} coverage for "${q}" with ${plan.data} on ${plan.speed}.`;
+
+        const infoCol = document.createElement("div");
+
+        const metaEl = document.createElement("div");
+        metaEl.className = "result-meta";
+        metaEl.textContent = `Recommended Concrete Plan · ${plan.region}${stayDays ? ` · ${stayDays}-day stay` : ""}`;
+
+        const titleEl = document.createElement("div");
+        titleEl.className = "result-title";
+        titleEl.textContent = plan.name;
+
+        const reasonEl = document.createElement("p");
+        reasonEl.className = "result-reason";
+        reasonEl.textContent = reason;
+
+        const specsEl = document.createElement("div");
+        specsEl.className = "result-specs mono";
+        [
+          ["Data: ", plan.data],
+          ["Validity: ", `${plan.days} Days`],
+          ["Network: ", plan.speed],
+          ["Demo / Stripe: ", `Free Demo (${plan.price})`],
+        ].forEach(([label, val]) => {
+          const span = document.createElement("span");
+          span.appendChild(document.createTextNode(label));
+          const strong = document.createElement("strong");
+          strong.textContent = val;
+          span.appendChild(strong);
+          specsEl.appendChild(span);
+        });
+
+        infoCol.append(metaEl, titleEl, reasonEl, specsEl);
+
+        const cta = document.createElement("a");
+        cta.href = "#deploy";
+        cta.className = "btn btn-primary";
+        cta.textContent = "Run Storefront to Order";
+
+        tripResult.append(infoCol, cta);
+      }
+
+      tripForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        renderResult();
+      });
+      tripInput.addEventListener("input", renderResult);
+      document.querySelectorAll("[data-example]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          tripInput.value = btn.getAttribute("data-example");
+          renderResult();
+        });
+      });
+
+      renderResult();
+    </script>
+  </body>
+</html>
