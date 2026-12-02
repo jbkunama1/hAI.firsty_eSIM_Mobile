@@ -5,10 +5,10 @@ All-in-one full-stack **Firsty Connect v3** eSIM operations dashboard, public cu
 ## Features
 
 - **Firsty Connect v3 Dashboard**: Provision eSIM profiles, assign packages, fetch QR / Apple & Android one-tap install links, inspect real-time data usage with consumed vs. total progress bars, manage eSIM lifecycles (`activate`, `suspend`, `reactivate`, `terminate`), and administer webhook endpoints.
-- **Public Customer Storefront (`/shop`)**:
-  - **"Where do you travel, where do you stay?" Trip Finder**: Customers type a city, country, continent, trip length, or data need (e.g., *"Tokyo 10 days"*, *"Switzerland & Italy 2 weeks"*, *"New York 5 days business"*, *"London & Tokyo"*) and get pushed straight to the concrete best-fit tariff.
+- **Public Customer Storefront (Dedicated Port `8112` & `/shop`)**:
+  - **Visual Drag-and-Drop Page Editor**: Reorder, show/hide, add custom promo banners, and edit every storefront section directly from the Admin Console — changes publish live immediately to Port `8112`.
+  - **"Where do you travel, where do you stay?" Trip Finder & Quick Pick**: Match plans by destination/stay length or one-click trip duration tabs (*Weekend*, *1 Week*, *2 Weeks*, *1 Month*).
   - **5 Switchable Marketing Designs**: *Atlas Editorial*, *Obsidian Velocity*, *Swiss Telco Grid*, *Horizon Bento*, and *Nordic Minimal*.
-  - **Admin Storefront Designer**: Customize store name, announcement bar, hero eyebrow/headline/tagline/CTA, hero artwork, brand accent color, 3 numbered highlights, support email, footer note, and tariffs directly from the Admin Console.
   - **15 Multi-Continent Demo Tariffs**: Pre-seeded across 7 regions (*Global*, *Europe*, *North America*, *Asia-Pacific*, *Latin America*, *Middle East & Africa*, *Oceania*) with region, data-size, and sort filters.
   - **No-Payment Sandbox Demo & Stripe Checkout**: Instant free sandbox receipts out of the box, plus optional Stripe Checkout (`STRIPE_SECRET_KEY`) for paid orders.
 - **SQLite Persistence & Backup**: Built on Node 22's native `node:sqlite` (zero native C++ build dependencies) with full JSON & binary `.sqlite` export/import in the Admin Console.
@@ -22,7 +22,7 @@ All-in-one full-stack **Firsty Connect v3** eSIM operations dashboard, public cu
 
 ## Quick Start (Docker & GHCR)
 
-The container listens on port **`8111`**, attaches to external network **`highfishNetwork`**, and persists SQLite data in `/app/data/highfish.sqlite`.
+The container exposes two isolated ports — **`8111`** (Operator Dashboard, Admin Page Editor, Firsty API proxy, Telegram Bot, MCP) and **`8112`** (Dedicated Public Live Customer Storefront with zero admin routes exposed) — attaches to external network **`highfishNetwork`**, and persists SQLite data in `/app/data/highfish.sqlite`.
 
 ### 1. Create the Docker network (one-time)
 
@@ -51,9 +51,10 @@ docker compose up -d
 If your GHCR package is private, either set its visibility to **Public** on GitHub or add `ghcr.io` with a GitHub PAT (`read:packages`) under **Portainer → Registries**.
 
 The app will be available at:
-- Operator Dashboard & Admin Console: `http://localhost:8111/`
-- Public Customer Storefront: `http://localhost:8111/shop`
-- Healthcheck: `http://localhost:8111/healthz`
+- **Live End-Customer Storefront (Public, Isolated)**: `http://localhost:8112/`
+- Operator Dashboard & Storefront Page Editor: `http://localhost:8111/`
+- Admin Storefront Preview: `http://localhost:8111/shop`
+- Healthcheck: `http://localhost:8111/healthz` and `http://localhost:8112/healthz`
 
 ---
 
@@ -81,15 +82,17 @@ npm run dev
 | `FIRSTY_CLIENT_ID` | Yes | Firsty Connect v3 API client ID (server-side only). |
 | `FIRSTY_CLIENT_SECRET` | Yes | Firsty Connect v3 API client secret (server-side only). |
 | `SITE_PASSWORD` | Recommended | Password protecting the dashboard and `/api/firsty/*` + `/api/admin/*`. If unset, claim on first visit. |
-| `PORT` | Optional | HTTP port (`3000` in dev, `8111` in Docker). |
+| `PORT` | Optional | Admin & API HTTP port (`3000` in dev, `8111` in Docker). |
+| `SHOP_PORT` | Optional | Dedicated public end-customer live storefront port (`8112` in Docker/production; `0` disables). |
+| `SHOP_PUBLIC_URL` | Optional | Public customer-facing domain (e.g. `https://shop.example.com`) used for Stripe Checkout return URLs. |
 | `SQLITE_DB_PATH` | Optional | SQLite database path (default `./data/highfish.sqlite`; Docker `/app/data/highfish.sqlite`). |
-| `STRIPE_SECRET_KEY` | Optional | Enables Stripe Checkout on `/shop`. Leave blank for No-Payment Sandbox Demo only. |
+| `STRIPE_SECRET_KEY` | Optional | Enables Stripe Checkout on Port `8112` / `/shop`. Leave blank for No-Payment Sandbox Demo only. |
 | `STRIPE_WEBHOOK_SECRET` | Optional | Verifies Stripe webhook signatures on `/api/stripe/webhook`. |
 | `TELEGRAM_BOT_TOKEN` | Optional | Telegram Bot token from `@BotFather`. |
 | `TELEGRAM_WEBHOOK_SECRET` | Optional | Secret header verifying `/api/telegram/webhook` requests. |
 | `TELEGRAM_ALLOWED_CHAT_IDS` | Optional | Comma-separated numeric Telegram chat IDs allowed to execute bot commands. |
 | `MCP_API_KEY` | Optional | Bearer token protecting the Streamable HTTP MCP endpoint (`POST /mcp`). |
-| `APP_URL` | Optional | Public base URL used for Stripe redirect URLs and Telegram webhook registration. |
+| `APP_URL` | Optional | Public base URL for the admin server and Telegram webhook registration. |
 
 ---
 

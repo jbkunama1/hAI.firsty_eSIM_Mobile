@@ -285,6 +285,74 @@ export interface ShopFeatureHighlight {
   detail: string;
 }
 
+export type ShopSectionBlockType =
+  | 'announcement'
+  | 'hero'
+  | 'trip_finder'
+  | 'quick_pick'
+  | 'catalog'
+  | 'highlights'
+  | 'custom_banner';
+
+export type ShopBlockCtaTarget = 'catalog' | 'trip_finder' | 'quick_pick' | 'top_up' | 'none';
+
+export interface ShopSectionBlock {
+  id: string;
+  type: ShopSectionBlockType;
+  visible: boolean;
+  label: string;
+  title?: string;
+  subtitle?: string;
+  ctaLabel?: string;
+  ctaTarget?: ShopBlockCtaTarget;
+}
+
+export const DEFAULT_SHOP_LAYOUT_BLOCKS: ShopSectionBlock[] = [
+  {
+    id: 'block-announcement',
+    type: 'announcement',
+    visible: true,
+    label: 'Announcement Bar',
+  },
+  {
+    id: 'block-hero',
+    type: 'hero',
+    visible: true,
+    label: 'Hero Section',
+  },
+  {
+    id: 'block-trip-finder',
+    type: 'trip_finder',
+    visible: true,
+    label: 'Trip Finder',
+    title: 'Where do you travel, where do you stay?',
+    subtitle: 'Type a city, country, or trip length — we match the exact plan',
+    ctaLabel: 'Find My Plan',
+  },
+  {
+    id: 'block-quick-pick',
+    type: 'quick_pick',
+    visible: true,
+    label: 'Quick Pick by Duration',
+    title: 'How long is your trip?',
+    subtitle: 'Pick a duration to surface top-converting plans instantly.',
+  },
+  {
+    id: 'block-catalog',
+    type: 'catalog',
+    visible: true,
+    label: 'Tariff Catalog & Filters',
+    title: '',
+    subtitle: '',
+  },
+  {
+    id: 'block-highlights',
+    type: 'highlights',
+    visible: true,
+    label: 'Value Highlights (01–03)',
+  },
+];
+
 export interface ShopSettings {
   storeName: string;
   tagline: string;
@@ -301,6 +369,7 @@ export interface ShopSettings {
   supportEmail: string;
   footerNote: string;
   featureHighlights: ShopFeatureHighlight[];
+  layoutBlocks: ShopSectionBlock[];
   updatedAt: string;
 }
 

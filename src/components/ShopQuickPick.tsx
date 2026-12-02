@@ -54,6 +54,8 @@ interface ShopQuickPickProps {
   checkoutMode: ShopCheckoutMode;
   stripeReady: boolean;
   isObsidian: boolean;
+  customTitle?: string;
+  customSubtitle?: string;
   onSelectPlan: (product: ShopProduct) => void;
   onJumpToCatalog: (product: ShopProduct) => void;
   onClearRegion?: () => void;
@@ -194,6 +196,8 @@ export function ShopQuickPick({
   checkoutMode,
   stripeReady,
   isObsidian,
+  customTitle,
+  customSubtitle,
   onSelectPlan,
   onJumpToCatalog,
   onClearRegion,
@@ -248,10 +252,10 @@ export function ShopQuickPick({
                 isObsidian ? 'text-white' : 'text-ink'
               }`}
             >
-              How long is your trip?
+              {customTitle?.trim() || 'How long is your trip?'}
             </h2>
             <p className={`text-xs sm:text-sm ${isObsidian ? 'text-zinc-400' : 'text-ink-muted'}`}>
-              {currentPreset.summary}
+              {customSubtitle?.trim() || currentPreset.summary}
             </p>
           </div>
 

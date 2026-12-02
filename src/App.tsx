@@ -87,6 +87,9 @@ const NAV_ITEMS: Array<{
 ];
 
 export default function App() {
+  const storefrontOnly = Boolean(
+    (window as Window & { __HIGHFISH_STOREFRONT_ONLY__?: boolean }).__HIGHFISH_STOREFRONT_ONLY__
+  );
   const [pathname, setPathname] = useState<string>(() => window.location.pathname || '/');
   const [activeTab, setActiveTab] = useState<TabId>('order');
   const [activeTheme, setActiveTheme] = useState<ThemeId>(() => getInitialTheme());
@@ -159,8 +162,12 @@ export default function App() {
   }, [updateSessionToken]);
 
   useEffect(() => {
+    if (storefrontOnly) {
+      setSiteAuthLoading(false);
+      return;
+    }
     void refreshSiteAuthStatus(null);
-  }, [refreshSiteAuthStatus]);
+  }, [refreshSiteAuthStatus, storefrontOnly]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -302,12 +309,15 @@ export default function App() {
     setActiveTab('inventory');
   };
 
-  // Public Customer Storefront routes (/shop and /shop/order/:orderToken)
-  if (pathname === '/shop' || pathname === '/shop/') {
+  // Dedicated Public Live Storefront Port (e.g. Port 8112): never expose Admin / SiteAuthGate
+  const orderMatch = /^\/(?:shop\/)?order\/([a-f0-9]{40,128})\/?$/.exec(pathname);
+  if (orderMatch) {
     return (
       <>
-        <ShopStorefrontView
+        <ShopOrderReceiptView
+          orderToken={orderMatch[1]}
           activeTheme={activeTheme}
+          storefrontOnly={storefrontOnly}
           onOpenThemePicker={() => setThemeModalOpen(true)}
           onNavigate={navigate}
         />
@@ -321,13 +331,12 @@ export default function App() {
     );
   }
 
-  const orderMatch = /^\/shop\/order\/([a-f0-9]{40,128})\/?$/.exec(pathname);
-  if (orderMatch) {
+  if (storefrontOnly || pathname === '/shop' || pathname === '/shop/') {
     return (
       <>
-        <ShopOrderReceiptView
-          orderToken={orderMatch[1]}
+        <ShopStorefrontView
           activeTheme={activeTheme}
+          storefrontOnly={storefrontOnly}
           onOpenThemePicker={() => setThemeModalOpen(true)}
           onNavigate={navigate}
         />

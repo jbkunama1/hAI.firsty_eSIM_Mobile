@@ -75,6 +75,13 @@ import {
 import { z } from 'zod';
 
 const PORT = Number(process.env.PORT) || 3000;
+const RAW_SHOP_PORT = process.env.SHOP_PORT?.trim();
+const SHOP_PORT =
+  RAW_SHOP_PORT !== undefined && RAW_SHOP_PORT !== ''
+    ? Number(RAW_SHOP_PORT)
+    : process.env.NODE_ENV === 'production'
+      ? 8112
+      : 0;
 const REFERENCE_REGEX = /^[A-Za-z0-9_-]{4,64}$/;
 const VARIANT_REGEX = /^[a-z0-9_-]{1,50}$/;
 const PLAN_REF_REGEX = /^[A-Za-z0-9_-]{2,64}$/;
@@ -963,6 +970,29 @@ async function startServer(): Promise<void> {
       )
       .max(4)
       .optional(),
+    layoutBlocks: z
+      .array(
+        z.object({
+          id: z.string().trim().min(2).max(64),
+          type: z.enum([
+            'announcement',
+            'hero',
+            'trip_finder',
+            'quick_pick',
+            'catalog',
+            'highlights',
+            'custom_banner',
+          ]),
+          visible: z.boolean(),
+          label: z.string().trim().min(1).max(60),
+          title: z.string().trim().max(160).optional(),
+          subtitle: z.string().trim().max(320).optional(),
+          ctaLabel: z.string().trim().max(60).optional(),
+          ctaTarget: z.enum(['catalog', 'trip_finder', 'quick_pick', 'top_up', 'none']).optional(),
+        })
+      )
+      .max(12)
+      .optional(),
   });
 
   app.get('/api/admin/shop/overview', requireAdmin, (req, res) => {
@@ -1078,15 +1108,33 @@ async function startServer(): Promise<void> {
     }
   });
 
+  const injectStorefrontFlag = (html: string): string => {
+    const marker = '<script>window.__HIGHFISH_STOREFRONT_ONLY__=true;</script>';
+    if (html.includes('</head>')) {
+      return html.replace('</head>', `${marker}</head>`);
+    }
+    return `${marker}${html}`;
+  };
+
+  let viteDevServer: {
+    middlewares: express.RequestHandler;
+    transformIndexHtml: (url: string, html: string) => Promise<string>;
+  } | null = null;
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
+    viteDevServer = vite;
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
+    const heroImagesDir = path.resolve(process.cwd(), 'src/assets/images');
+    if (fs.existsSync(heroImagesDir)) {
+      app.use('/src/assets/images', express.static(heroImagesDir));
+    }
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       const indexFile = path.join(distDir, 'index.html');
@@ -1099,8 +1147,197 @@ async function startServer(): Promise<void> {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`highfish AI Firsty server listening on http://0.0.0.0:${PORT}`);
+    console.log(`highfish AI Admin & API server listening on http://0.0.0.0:${PORT}`);
   });
+
+  // --- Dedicated Public End-Customer Live Storefront Server (default port 8112 in production) ---
+  if (Number.isInteger(SHOP_PORT) && SHOP_PORT > 0 && SHOP_PORT !== PORT) {
+    const shopApp = express();
+    shopApp.disable('x-powered-by');
+
+    // Allow Stripe webhooks on the public storefront domain as well (signature verified)
+    shopApp.post(
+      '/api/stripe/webhook',
+      express.raw({ type: 'application/json', limit: '256kb' }),
+      async (req, res) => {
+        try {
+          const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
+          const signature = req.header('stripe-signature');
+          const result = await handleStripeWebhookEvent(rawBody, signature);
+          res.json(result);
+        } catch (err) {
+          res.status(400).json({
+            error: {
+              status: 400,
+              title: 'Stripe webhook verification failed',
+              detail: err instanceof Error ? err.message : 'Invalid webhook payload or signature',
+            },
+          });
+        }
+      }
+    );
+
+    shopApp.use(express.json({ limit: '64kb' }));
+
+    shopApp.get('/healthz', (_req, res) => {
+      res.json({ status: 'ok', service: 'storefront' });
+    });
+
+    // Strict isolation: never expose admin, Firsty operator proxy, Telegram, or MCP on customer port
+    shopApp.use(['/api/admin', '/api/firsty', '/api/telegram', '/mcp'], (_req, res) => {
+      res.status(404).json({
+        error: {
+          status: 404,
+          title: 'Not found on public storefront port',
+        },
+      });
+    });
+
+    shopApp.get('/api/shop/catalog', (req, res) => {
+      try {
+        const settings = getShopSettings();
+        const stripe = getStripeStatus(req);
+        const products = settings.shopEnabled ? listShopProducts(true) : [];
+        res.json({
+          data: {
+            settings,
+            stripeReady: stripe.secretKeyConfigured,
+            products,
+          },
+        });
+      } catch (err) {
+        sendError(res, err);
+      }
+    });
+
+    shopApp.post('/api/shop/checkout/sandbox', async (req, res) => {
+      try {
+        const parsed = CheckoutBodySchema.safeParse(req.body || {});
+        if (!parsed.success) {
+          res.status(400).json({
+            error: {
+              status: 400,
+              title: 'Invalid checkout details',
+              detail:
+                parsed.error.issues[0]?.message || 'Check your name, email, and plan selection.',
+            },
+          });
+          return;
+        }
+        const result = await checkoutSandboxDemo(parsed.data);
+        res.status(201).json({ data: result });
+      } catch (err) {
+        res.status(400).json({
+          error: {
+            status: 400,
+            title: 'Sandbox checkout failed',
+            detail: err instanceof Error ? err.message : 'Unexpected error during sandbox checkout',
+          },
+        });
+      }
+    });
+
+    shopApp.post('/api/shop/checkout/stripe', async (req, res) => {
+      try {
+        const parsed = CheckoutBodySchema.safeParse(req.body || {});
+        if (!parsed.success) {
+          res.status(400).json({
+            error: {
+              status: 400,
+              title: 'Invalid checkout details',
+              detail:
+                parsed.error.issues[0]?.message || 'Check your name, email, and plan selection.',
+            },
+          });
+          return;
+        }
+        const result = await checkoutWithStripe(req, parsed.data);
+        res.status(201).json({ data: result });
+      } catch (err) {
+        res.status(400).json({
+          error: {
+            status: 400,
+            title: 'Stripe checkout failed',
+            detail:
+              err instanceof Error ? err.message : 'Could not create Stripe Checkout session',
+          },
+        });
+      }
+    });
+
+    shopApp.get('/api/shop/orders/:orderToken', async (req, res) => {
+      try {
+        const { orderToken } = req.params;
+        if (!/^[a-f0-9]{40,128}$/.test(orderToken)) {
+          res.status(400).json({
+            error: { status: 400, title: 'Invalid order token' },
+          });
+          return;
+        }
+        const receipt = await getPublicOrderReceipt(orderToken);
+        if (!receipt) {
+          res.status(404).json({
+            error: {
+              status: 404,
+              title: 'Order not found',
+              detail: 'Check your receipt link and try again.',
+            },
+          });
+          return;
+        }
+        res.json({ data: receipt });
+      } catch (err) {
+        sendError(res, err);
+      }
+    });
+
+    shopApp.use('/api', (_req, res) => {
+      res.status(404).json({ error: { status: 404, title: 'Not found' } });
+    });
+
+    if (process.env.NODE_ENV !== 'production' && viteDevServer) {
+      const devServer = viteDevServer;
+      shopApp.get(['/', '/shop', '/shop/*', '/order/*'], async (req, res, next) => {
+        try {
+          const rawHtml = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf-8');
+          const transformed = await devServer.transformIndexHtml(
+            req.originalUrl,
+            injectStorefrontFlag(rawHtml)
+          );
+          res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(transformed);
+        } catch (err) {
+          next(err);
+        }
+      });
+      shopApp.use(devServer.middlewares);
+    } else {
+      const distDir = path.resolve(process.cwd(), 'dist');
+      const heroImagesDir = path.resolve(process.cwd(), 'src/assets/images');
+      const indexFile = path.join(distDir, 'index.html');
+      const storefrontHtml = fs.existsSync(indexFile)
+        ? injectStorefrontFlag(fs.readFileSync(indexFile, 'utf-8'))
+        : null;
+
+      if (fs.existsSync(heroImagesDir)) {
+        shopApp.use('/src/assets/images', express.static(heroImagesDir));
+      }
+      shopApp.use(express.static(distDir, { index: false }));
+      shopApp.get('*', (_req, res) => {
+        if (storefrontHtml) {
+          res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(storefrontHtml);
+        } else {
+          res.status(404).send('Build output not found.');
+        }
+      });
+    }
+
+    const shopServer = shopApp.listen(SHOP_PORT, '0.0.0.0', () => {
+      console.log(`highfish AI Public Live Storefront listening on http://0.0.0.0:${SHOP_PORT}`);
+    });
+    shopServer.on('error', (err) => {
+      console.error(`Public storefront server failed to bind on port ${SHOP_PORT}:`, err.message);
+    });
+  }
 }
 
 startServer().catch((err) => {

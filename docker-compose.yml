@@ -8,11 +8,14 @@ services:
     restart: unless-stopped
     ports:
       - "8111:8111"
+      - "8112:8112"
     environment:
       NODE_ENV: production
       PORT: "8111"
+      SHOP_PORT: "8112"
       SQLITE_DB_PATH: /app/data/highfish.sqlite
       APP_URL: ${APP_URL:-}
+      SHOP_PUBLIC_URL: ${SHOP_PUBLIC_URL:-}
       FIRSTY_CLIENT_ID: ${FIRSTY_CLIENT_ID:-}
       FIRSTY_CLIENT_SECRET: ${FIRSTY_CLIENT_SECRET:-}
       SITE_PASSWORD: ${SITE_PASSWORD:-}

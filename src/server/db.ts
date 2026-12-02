@@ -4,13 +4,17 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import {
+  DEFAULT_SHOP_LAYOUT_BLOCKS,
   SANDBOX_PLAN_REFERENCE,
   SANDBOX_VARIANT,
+  type ShopBlockCtaTarget,
   type ShopCheckoutMode,
   type ShopDesignId,
   type ShopFeatureHighlight,
   type ShopOrder,
   type ShopProduct,
+  type ShopSectionBlock,
+  type ShopSectionBlockType,
   type ShopSettings,
   type SqliteJsonExportPayload,
 } from '../types/firsty.ts';
@@ -24,6 +28,24 @@ const VALID_DESIGNS = new Set<ShopDesignId>([
   'swiss-telco',
   'horizon-bento',
   'nordic-minimal',
+]);
+
+const VALID_BLOCK_TYPES = new Set<ShopSectionBlockType>([
+  'announcement',
+  'hero',
+  'trip_finder',
+  'quick_pick',
+  'catalog',
+  'highlights',
+  'custom_banner',
+]);
+
+const VALID_CTA_TARGETS = new Set<ShopBlockCtaTarget>([
+  'catalog',
+  'trip_finder',
+  'quick_pick',
+  'top_up',
+  'none',
 ]);
 
 const DEFAULT_HIGHLIGHTS: ShopFeatureHighlight[] = [
@@ -474,6 +496,7 @@ function initSchema(db: DatabaseSync): void {
     "TEXT NOT NULL DEFAULT 'highfish AI · Instant Firsty-powered travel eSIMs'"
   );
   ensureColumn(db, 'shop_settings', 'feature_highlights_json', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn(db, 'shop_settings', 'layout_blocks_json', "TEXT NOT NULL DEFAULT '[]'");
 
   ensureColumn(db, 'shop_products', 'countries_summary', "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, 'shop_products', 'speed_label', "TEXT NOT NULL DEFAULT '5G / LTE'");
@@ -631,6 +654,64 @@ function parseHighlights(raw: unknown): ShopFeatureHighlight[] {
   }
 }
 
+function sanitizeLayoutBlocks(raw: unknown): ShopSectionBlock[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return DEFAULT_SHOP_LAYOUT_BLOCKS.map((b) => ({ ...b }));
+  }
+
+  const seenIds = new Set<string>();
+  const cleaned: ShopSectionBlock[] = [];
+
+  for (const item of raw.slice(0, 12)) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const type = String(obj.type || '') as ShopSectionBlockType;
+    if (!VALID_BLOCK_TYPES.has(type)) continue;
+
+    const rawId = typeof obj.id === 'string' ? obj.id.trim().slice(0, 64) : '';
+    const id =
+      rawId && /^[A-Za-z0-9_-]{2,64}$/.test(rawId) && !seenIds.has(rawId)
+        ? rawId
+        : `block-${type}-${cleaned.length + 1}`;
+    seenIds.add(id);
+
+    const fallbackDef = DEFAULT_SHOP_LAYOUT_BLOCKS.find((b) => b.type === type);
+    const label =
+      typeof obj.label === 'string' && obj.label.trim()
+        ? obj.label.trim().slice(0, 60)
+        : fallbackDef?.label || 'Custom Section';
+
+    const ctaTargetRaw =
+      typeof obj.ctaTarget === 'string' ? (obj.ctaTarget.trim() as ShopBlockCtaTarget) : undefined;
+
+    cleaned.push({
+      id,
+      type,
+      visible: typeof obj.visible === 'boolean' ? obj.visible : true,
+      label,
+      title: typeof obj.title === 'string' ? obj.title.trim().slice(0, 160) : fallbackDef?.title,
+      subtitle:
+        typeof obj.subtitle === 'string' ? obj.subtitle.trim().slice(0, 320) : fallbackDef?.subtitle,
+      ctaLabel:
+        typeof obj.ctaLabel === 'string' ? obj.ctaLabel.trim().slice(0, 60) : fallbackDef?.ctaLabel,
+      ctaTarget: ctaTargetRaw && VALID_CTA_TARGETS.has(ctaTargetRaw) ? ctaTargetRaw : fallbackDef?.ctaTarget,
+    });
+  }
+
+  return cleaned.length > 0 ? cleaned : DEFAULT_SHOP_LAYOUT_BLOCKS.map((b) => ({ ...b }));
+}
+
+function parseLayoutBlocks(raw: unknown): ShopSectionBlock[] {
+  if (typeof raw !== 'string' || !raw.trim() || raw.trim() === '[]') {
+    return DEFAULT_SHOP_LAYOUT_BLOCKS.map((b) => ({ ...b }));
+  }
+  try {
+    return sanitizeLayoutBlocks(JSON.parse(raw));
+  } catch {
+    return DEFAULT_SHOP_LAYOUT_BLOCKS.map((b) => ({ ...b }));
+  }
+}
+
 function mapSettingsRow(row: Record<string, unknown>): ShopSettings {
   const rawDesign = String(row.design_template || 'atlas-editorial') as ShopDesignId;
   return {
@@ -651,6 +732,7 @@ function mapSettingsRow(row: Record<string, unknown>): ShopSettings {
     supportEmail: String(row.support_email || 'support@highfish.ai'),
     footerNote: String(row.footer_note || 'highfish AI · Instant Firsty-powered travel eSIMs'),
     featureHighlights: parseHighlights(row.feature_highlights_json),
+    layoutBlocks: parseLayoutBlocks(row.layout_blocks_json),
     updatedAt: String(row.updated_at || new Date().toISOString()),
   };
 }
@@ -755,6 +837,7 @@ export function updateShopSettings(input: {
   supportEmail?: string;
   footerNote?: string;
   featureHighlights?: ShopFeatureHighlight[];
+  layoutBlocks?: ShopSectionBlock[];
 }): ShopSettings {
   const db = getDb();
   const current = getShopSettings();
@@ -772,6 +855,10 @@ export function updateShopSettings(input: {
         }))
         .filter((h) => h.title.length > 0)
     : current.featureHighlights;
+
+  const cleanLayoutBlocks = Array.isArray(input.layoutBlocks)
+    ? sanitizeLayoutBlocks(input.layoutBlocks)
+    : current.layoutBlocks;
 
   const next: ShopSettings = {
     storeName: input.storeName?.trim().slice(0, 80) || current.storeName,
@@ -814,6 +901,7 @@ export function updateShopSettings(input: {
     footerNote:
       input.footerNote !== undefined ? input.footerNote.trim().slice(0, 180) : current.footerNote,
     featureHighlights: cleanHighlights.length > 0 ? cleanHighlights : current.featureHighlights,
+    layoutBlocks: cleanLayoutBlocks,
     updatedAt: new Date().toISOString(),
   };
 
@@ -822,7 +910,7 @@ export function updateShopSettings(input: {
      SET store_name = ?, tagline = ?, currency = ?, checkout_mode = ?, shop_enabled = ?,
          design_template = ?, announcement_text = ?, hero_eyebrow = ?, hero_headline = ?,
          hero_cta_label = ?, hero_image_url = ?, accent_color = ?, support_email = ?,
-         footer_note = ?, feature_highlights_json = ?, updated_at = ?
+         footer_note = ?, feature_highlights_json = ?, layout_blocks_json = ?, updated_at = ?
      WHERE id = 1`
   ).run(
     next.storeName,
@@ -840,6 +928,7 @@ export function updateShopSettings(input: {
     next.supportEmail,
     next.footerNote,
     JSON.stringify(next.featureHighlights),
+    JSON.stringify(next.layoutBlocks),
     next.updatedAt
   );
 
@@ -1146,6 +1235,29 @@ const ImportSettingsSchema = z.object({
   featureHighlights: z
     .array(z.object({ title: z.string().max(80), detail: z.string().max(220) }))
     .max(4)
+    .optional(),
+  layoutBlocks: z
+    .array(
+      z.object({
+        id: z.string().min(2).max(64),
+        type: z.enum([
+          'announcement',
+          'hero',
+          'trip_finder',
+          'quick_pick',
+          'catalog',
+          'highlights',
+          'custom_banner',
+        ]),
+        visible: z.boolean(),
+        label: z.string().max(60),
+        title: z.string().max(160).optional(),
+        subtitle: z.string().max(320).optional(),
+        ctaLabel: z.string().max(60).optional(),
+        ctaTarget: z.enum(['catalog', 'trip_finder', 'quick_pick', 'top_up', 'none']).optional(),
+      })
+    )
+    .max(12)
     .optional(),
   updatedAt: z.string().optional(),
 });

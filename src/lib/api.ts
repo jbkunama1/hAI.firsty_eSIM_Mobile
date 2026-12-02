@@ -466,6 +466,7 @@ export async function saveAdminShopSettings(
     supportEmail?: string;
     footerNote?: string;
     featureHighlights?: ShopFeatureHighlight[];
+    layoutBlocks?: import('../types/firsty').ShopSectionBlock[];
   }
 ): Promise<ShopSettings> {
   const resp = await requestJson<{ data: ShopSettings }>('/api/admin/shop/settings', {

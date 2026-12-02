@@ -19,6 +19,7 @@ import { DataUsageProgressBar } from './DataUsageProgressBar';
 interface ShopOrderReceiptViewProps {
   orderToken: string;
   activeTheme: ThemeId;
+  storefrontOnly?: boolean;
   onOpenThemePicker: () => void;
   onNavigate: (path: string) => void;
 }
@@ -26,6 +27,7 @@ interface ShopOrderReceiptViewProps {
 export function ShopOrderReceiptView({
   orderToken,
   activeTheme,
+  storefrontOnly = false,
   onOpenThemePicker,
   onNavigate,
 }: ShopOrderReceiptViewProps) {
@@ -70,7 +72,7 @@ export function ShopOrderReceiptView({
       <header className="sticky top-0 z-30 h-16 px-4 sm:px-6 lg:px-8 bg-surface/92 backdrop-blur-md border-b border-line flex items-center justify-between gap-4">
         <button
           type="button"
-          onClick={() => onNavigate('/shop')}
+          onClick={() => onNavigate(storefrontOnly ? '/' : '/shop')}
           className="inline-flex items-center gap-2 text-xs font-medium text-ink-secondary hover:text-ink min-h-[40px]"
         >
           <ArrowLeft className="w-4 h-4" />

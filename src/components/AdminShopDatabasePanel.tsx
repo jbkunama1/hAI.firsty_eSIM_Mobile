@@ -34,6 +34,7 @@ import {
   SHOP_DESIGNS,
 } from '../lib/shopDesigns';
 import {
+  DEFAULT_SHOP_LAYOUT_BLOCKS,
   SANDBOX_PLAN_REFERENCE,
   SANDBOX_VARIANT,
   type AdminShopOverviewResponse,
@@ -42,7 +43,9 @@ import {
   type ShopDesignId,
   type ShopFeatureHighlight,
   type ShopProduct,
+  type ShopSectionBlock,
 } from '../types/firsty';
+import { ShopPageBuilder } from './ShopPageBuilder';
 
 interface AdminShopDatabasePanelProps {
   adminToken: string;
@@ -84,6 +87,9 @@ export function AdminShopDatabasePanel({
   const [supportEmail, setSupportEmail] = useState('');
   const [footerNote, setFooterNote] = useState('');
   const [highlights, setHighlights] = useState<ShopFeatureHighlight[]>([]);
+  const [layoutBlocks, setLayoutBlocks] = useState<ShopSectionBlock[]>(() =>
+    DEFAULT_SHOP_LAYOUT_BLOCKS.map((b) => ({ ...b }))
+  );
   const [savingSettings, setSavingSettings] = useState(false);
 
   // Product / Tariff Editor state
@@ -135,6 +141,11 @@ export function AdminShopDatabasePanel({
       setSupportEmail(data.settings.supportEmail);
       setFooterNote(data.settings.footerNote);
       setHighlights(data.settings.featureHighlights);
+      setLayoutBlocks(
+        data.settings.layoutBlocks?.length
+          ? data.settings.layoutBlocks
+          : DEFAULT_SHOP_LAYOUT_BLOCKS.map((b) => ({ ...b }))
+      );
     } catch (err) {
       setNotice({
         type: 'error',
@@ -170,10 +181,11 @@ export function AdminShopDatabasePanel({
         supportEmail,
         footerNote,
         featureHighlights: highlights.filter((h) => h.title.trim() && h.detail.trim()),
+        layoutBlocks,
       });
       setNotice({
         type: 'success',
-        text: 'Storefront design & content saved to SQLite. Live now at /shop.',
+        text: 'Storefront layout & design saved to SQLite. Published live on Port 8112 and /shop.',
       });
       await loadOverview();
     } catch (err) {
@@ -520,6 +532,44 @@ export function AdminShopDatabasePanel({
         {/* ================= TAB 1: VISUAL STOREFRONT DESIGNER ================= */}
         {studioTab === 'designer' && (
           <form onSubmit={handleSaveSettings} className="space-y-6">
+            {/* Live Public Port 8112 Info Strip */}
+            <div className="border border-line rounded-xl lg:rounded-md px-4 py-3 bg-canvas flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="space-y-0.5">
+                <p className="font-semibold text-ink">
+                  Dedicated Live Customer Storefront · Port <code className="font-mono text-accent">8112</code>
+                </p>
+                <p className="text-ink-muted">
+                  End-customers access the published storefront directly at <code className="font-mono">http://&lt;host&gt;:8112/</code> with zero admin routes exposed. All changes saved below go live immediately.
+                </p>
+              </div>
+              <button
+                type="submit"
+                disabled={savingSettings}
+                className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[38px] text-xs font-semibold text-accent-fg bg-accent hover:bg-accent-hover disabled:opacity-50 rounded-md whitespace-nowrap shrink-0"
+              >
+                {savingSettings && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Save &amp; Publish Live</span>
+              </button>
+            </div>
+
+            {/* 0. Visual Drag-and-Drop Page Builder */}
+            <ShopPageBuilder
+              blocks={layoutBlocks}
+              onChangeBlocks={setLayoutBlocks}
+              announcementText={announcementText}
+              onChangeAnnouncementText={setAnnouncementText}
+              heroEyebrow={heroEyebrow}
+              onChangeHeroEyebrow={setHeroEyebrow}
+              heroHeadline={heroHeadline}
+              onChangeHeroHeadline={setHeroHeadline}
+              tagline={tagline}
+              onChangeTagline={setTagline}
+              heroCtaLabel={heroCtaLabel}
+              onChangeHeroCtaLabel={setHeroCtaLabel}
+              highlights={highlights}
+              onChangeHighlight={updateHighlight}
+            />
+
             {/* 1. Choose One of 5 Top Marketing Designs */}
             <div className="space-y-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">

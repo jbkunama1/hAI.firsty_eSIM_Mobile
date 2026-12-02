@@ -24,6 +24,7 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV PORT=8111
+ENV SHOP_PORT=8112
 ENV SQLITE_DB_PATH=/app/data/highfish.sqlite
 
 COPY package.json package-lock.json* ./
@@ -37,12 +38,13 @@ COPY --from=builder /app/dist ./dist
 COPY server.ts ./server.ts
 COPY src/server ./src/server
 COPY src/types ./src/types
+COPY src/assets/images ./src/assets/images
 
 RUN mkdir -p /app/data && chown -R node:node /app
 USER node
 
 VOLUME ["/app/data"]
-EXPOSE 8111
+EXPOSE 8111 8112
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 8111) + '/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"

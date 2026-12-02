@@ -64,13 +64,19 @@ export function getStripeStatus(req?: express.Request): StripeIntegrationStatus 
 }
 
 function resolveCheckoutOrigin(req: express.Request): string {
+  const configuredShopUrl = process.env.SHOP_PUBLIC_URL?.trim();
+  if (configuredShopUrl && /^https?:\/\//i.test(configuredShopUrl)) {
+    return configuredShopUrl.replace(/\/+$/, '');
+  }
+  const forwardedHost = req.header('x-forwarded-host')?.split(',')[0]?.trim();
+  const host = forwardedHost || req.header('host')?.split(',')[0]?.trim();
+  if (host) {
+    const proto = (req.header('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
+    return `${proto}://${host}`.replace(/\/+$/, '');
+  }
   const publicBase = resolvePublicAppBaseUrl(req);
   if (publicBase) return publicBase;
-  const proto = (req.header('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
-  const host = (req.header('x-forwarded-host') || req.header('host') || 'localhost:3000')
-    .split(',')[0]
-    .trim();
-  return `${proto}://${host}`.replace(/\/+$/, '');
+  return 'http://localhost:8112';
 }
 
 async function notifyAdminsOnTelegram(order: ShopOrder): Promise<void> {
