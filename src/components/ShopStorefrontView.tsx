@@ -33,6 +33,7 @@ import {
   type ShopDesignId,
   type ShopProduct,
 } from '../types/firsty';
+import { ShopQuickPick } from './ShopQuickPick';
 
 interface ShopStorefrontViewProps {
   activeTheme: ThemeId;
@@ -1002,6 +1003,20 @@ export function ShopStorefrontView({
               )}
             </div>
           </section>
+        )}
+
+        {/* === QUICK PICK BY TRIP DURATION === */}
+        {!loading && catalog?.settings.shopEnabled && catalog.products.length > 0 && (
+          <ShopQuickPick
+            products={catalog.products}
+            selectedRegion={selectedRegion}
+            checkoutMode={catalog.settings.checkoutMode}
+            stripeReady={catalog.stripeReady}
+            isObsidian={isObsidian}
+            onSelectPlan={openCheckout}
+            onJumpToCatalog={pushToPlanInCatalog}
+            onClearRegion={() => setSelectedRegion('All')}
+          />
         )}
 
         {/* === MAIN CATALOG CONTAINER === */}

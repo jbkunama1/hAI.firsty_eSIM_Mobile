@@ -44,9 +44,7 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=sha,prefix=sha-
-            type=ref,event=branch
+            type=raw,value=latest
 
       - name: Build and push multi-arch Docker image
         uses: docker/build-push-action@v6
