@@ -27,15 +27,43 @@ import {
   TOP_UP_URL,
   type PublicOrderReceiptResponse,
   type ShopOrder,
+  type StripeConnectionTestResult,
   type StripeIntegrationStatus,
+  type StripeKeyMode,
 } from '../types/firsty.ts';
 
 let stripeClient: Stripe | null = null;
 let stripeKeyFingerprint: string | null = null;
 
+// In-process mutex preventing concurrent webhook + receipt redirect double-provisioning
+const inFlightProvisions = new Map<string, Promise<ShopOrder>>();
+
+const SAFE_HOST_REGEX = /^[a-zA-Z0-9.-]+(?::\d{1,5})?$/;
+
+function getRawStripeKey(): string {
+  return process.env.STRIPE_SECRET_KEY?.trim() || '';
+}
+
+function classifyStripeKey(rawKey: string): StripeKeyMode {
+  if (!rawKey) return 'unset';
+  if (/^pk_(test|live)_/i.test(rawKey)) return 'invalid_publishable';
+  if (/^(sk|rk)_live_/i.test(rawKey)) return 'live';
+  if (/^(sk|rk)_test_/i.test(rawKey)) return 'test';
+  return rawKey.length > 10 ? 'test' : 'unset';
+}
+
+function formatKeyHint(rawKey: string): string | null {
+  if (!rawKey || rawKey.length < 12) return null;
+  const prefix = rawKey.slice(0, 8);
+  const suffix = rawKey.slice(-4);
+  return `${prefix}…${suffix}`;
+}
+
 function getStripeSecretKey(): string | null {
-  const key = process.env.STRIPE_SECRET_KEY?.trim();
-  return key && key.length > 10 ? key : null;
+  const key = getRawStripeKey();
+  const mode = classifyStripeKey(key);
+  if (mode === 'unset' || mode === 'invalid_publishable') return null;
+  return key.length > 10 ? key : null;
 }
 
 function getStripeWebhookSecret(): string | null {
@@ -55,25 +83,84 @@ function getStripeClient(): Stripe | null {
 }
 
 export function getStripeStatus(req?: express.Request): StripeIntegrationStatus {
-  const publicBase = resolvePublicAppBaseUrl(req);
+  const rawKey = getRawStripeKey();
+  const mode = classifyStripeKey(rawKey);
+  const configuredShopUrl = process.env.SHOP_PUBLIC_URL?.trim();
+  const publicBase =
+    configuredShopUrl && /^https?:\/\//i.test(configuredShopUrl)
+      ? configuredShopUrl.replace(/\/+$/, '')
+      : resolvePublicAppBaseUrl(req);
   return {
-    secretKeyConfigured: Boolean(getStripeSecretKey()),
+    secretKeyConfigured: mode === 'test' || mode === 'live',
     webhookSecretConfigured: Boolean(getStripeWebhookSecret()),
+    mode,
+    keyHint: formatKeyHint(rawKey),
     recommendedWebhookUrl: publicBase ? `${publicBase}/api/stripe/webhook` : null,
+  };
+}
+
+export async function verifyStripeConnection(): Promise<StripeConnectionTestResult> {
+  const rawKey = getRawStripeKey();
+  const mode = classifyStripeKey(rawKey);
+
+  if (mode === 'invalid_publishable') {
+    throw new Error(
+      'STRIPE_SECRET_KEY starts with "pk_" (a publishable key). Replace it with your Stripe Secret Key starting with "sk_test_" or "sk_live_".'
+    );
+  }
+  const stripe = getStripeClient();
+  if (!stripe || (mode !== 'test' && mode !== 'live')) {
+    throw new Error(
+      'STRIPE_SECRET_KEY is not configured. Add it in Settings → Secrets (or your Docker/Portainer environment variables) and restart.'
+    );
+  }
+
+  const balance = await stripe.balance.retrieve();
+  const currencies = Array.from(
+    new Set([
+      ...(balance.available || []).map((b) => b.currency.toUpperCase()),
+      ...(balance.pending || []).map((b) => b.currency.toUpperCase()),
+    ])
+  );
+
+  const webhookSecretConfigured = Boolean(getStripeWebhookSecret());
+  return {
+    ok: true,
+    mode,
+    keyHint: formatKeyHint(rawKey) || 'configured',
+    availableCurrencies: currencies,
+    webhookSecretConfigured,
+    message:
+      mode === 'live'
+        ? 'Connected to Stripe Live Mode. Real customer payments are ready.'
+        : 'Connected to Stripe Test Mode. You can test checkout with Stripe test cards (e.g. 4242 4242 4242 4242).',
   };
 }
 
 function resolveCheckoutOrigin(req: express.Request): string {
   const configuredShopUrl = process.env.SHOP_PUBLIC_URL?.trim();
   if (configuredShopUrl && /^https?:\/\//i.test(configuredShopUrl)) {
-    return configuredShopUrl.replace(/\/+$/, '');
+    try {
+      const parsed = new URL(configuredShopUrl);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return parsed.origin;
+      }
+    } catch {
+      // Fall through to validated request host
+    }
   }
+
   const forwardedHost = req.header('x-forwarded-host')?.split(',')[0]?.trim();
-  const host = forwardedHost || req.header('host')?.split(',')[0]?.trim();
-  if (host) {
-    const proto = (req.header('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
-    return `${proto}://${host}`.replace(/\/+$/, '');
+  const rawHost = forwardedHost || req.header('host')?.split(',')[0]?.trim() || '';
+  if (rawHost && SAFE_HOST_REGEX.test(rawHost)) {
+    const rawProto = (req.header('x-forwarded-proto') || req.protocol || 'http')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    const proto = rawProto === 'https' ? 'https' : 'http';
+    return `${proto}://${rawHost}`;
   }
+
   const publicBase = resolvePublicAppBaseUrl(req);
   if (publicBase) return publicBase;
   return 'http://localhost:8112';
@@ -106,7 +193,7 @@ async function notifyAdminsOnTelegram(order: ShopOrder): Promise<void> {
   await Promise.allSettled(chatIds.map((chatId) => sendTelegramMessage(chatId, text)));
 }
 
-export async function provisionOrderWithFirsty(orderId: string): Promise<ShopOrder> {
+async function executeFirstyProvisioning(orderId: string): Promise<ShopOrder> {
   const order = getShopOrderById(orderId);
   if (!order) {
     throw new Error('Order not found.');
@@ -174,11 +261,26 @@ export async function provisionOrderWithFirsty(orderId: string): Promise<ShopOrd
   }
 }
 
-export async function checkoutSandboxDemo(input: {
-  productId: string;
-  customerName: string;
-  customerEmail: string;
-}): Promise<{ order: ShopOrder; receiptPath: string }> {
+export function provisionOrderWithFirsty(orderId: string): Promise<ShopOrder> {
+  const existing = inFlightProvisions.get(orderId);
+  if (existing) {
+    return existing;
+  }
+  const run = executeFirstyProvisioning(orderId).finally(() => {
+    inFlightProvisions.delete(orderId);
+  });
+  inFlightProvisions.set(orderId, run);
+  return run;
+}
+
+export async function checkoutSandboxDemo(
+  input: {
+    productId: string;
+    customerName: string;
+    customerEmail: string;
+  },
+  options?: { storefrontPort?: boolean }
+): Promise<{ order: ShopOrder; receiptPath: string }> {
   const settings = getShopSettings();
   if (!settings.shopEnabled) {
     throw new Error('The storefront is currently closed by the administrator.');
@@ -206,9 +308,10 @@ export async function checkoutSandboxDemo(input: {
   });
 
   const provisioned = await provisionOrderWithFirsty(order.id);
+  const receiptPrefix = options?.storefrontPort ? '/order' : '/shop/order';
   return {
     order: provisioned,
-    receiptPath: `/shop/order/${provisioned.orderToken}`,
+    receiptPath: `${receiptPrefix}/${provisioned.orderToken}`,
   };
 }
 
@@ -218,17 +321,25 @@ export async function checkoutWithStripe(
     productId: string;
     customerName: string;
     customerEmail: string;
-  }
+  },
+  options?: { storefrontPort?: boolean }
 ): Promise<{ checkoutUrl: string; order: ShopOrder }> {
   const settings = getShopSettings();
   if (!settings.shopEnabled) {
     throw new Error('The storefront is currently closed by the administrator.');
   }
 
+  const rawKey = getRawStripeKey();
+  if (classifyStripeKey(rawKey) === 'invalid_publishable') {
+    throw new Error(
+      'STRIPE_SECRET_KEY is set to a publishable key (pk_...). Please update it to your Stripe Secret Key (sk_test_... or sk_live_...).'
+    );
+  }
+
   const stripe = getStripeClient();
   if (!stripe) {
     throw new Error(
-      'Stripe is not configured on this server yet. Add STRIPE_SECRET_KEY (and STRIPE_WEBHOOK_SECRET) in Secrets, or use the free Sandbox Demo checkout.'
+      'Stripe is not configured on this server yet. Add STRIPE_SECRET_KEY in Settings → Secrets (or Docker env), or use the free Sandbox Demo checkout.'
     );
   }
 
@@ -254,35 +365,64 @@ export async function checkoutWithStripe(
 
   const origin = resolveCheckoutOrigin(req);
   const isSandbox = product.esimVariant === SANDBOX_VARIANT;
+  const successUrl = options?.storefrontPort
+    ? `${origin}/order/${order.orderToken}?session_id={CHECKOUT_SESSION_ID}`
+    : `${origin}/shop/order/${order.orderToken}?session_id={CHECKOUT_SESSION_ID}`;
+  const cancelUrl = options?.storefrontPort ? `${origin}/?cancelled=1` : `${origin}/shop?cancelled=1`;
 
-  const session = await stripe.checkout.sessions.create({
-    mode: 'payment',
-    customer_email: order.customerEmail,
-    client_reference_id: order.id,
-    line_items: [
+  let session: Stripe.Checkout.Session;
+  try {
+    session = await stripe.checkout.sessions.create(
       {
-        quantity: 1,
-        price_data: {
-          currency: product.currency.toLowerCase(),
-          unit_amount: product.priceCents,
-          product_data: {
-            name: `${product.name} (${product.dataLabel} / ${product.validityLabel})`,
-            description: isSandbox
-              ? `Sandbox test eSIM (${product.planReference}) — cannot be installed on a phone.`
-              : `${product.region} eSIM data plan (${product.planReference})`,
+        mode: 'payment',
+        customer_email: order.customerEmail,
+        client_reference_id: order.id,
+        allow_promotion_codes: true,
+        billing_address_collection: 'auto',
+        payment_intent_data: {
+          receipt_email: order.customerEmail,
+          metadata: {
+            orderId: order.id,
+            esimVariant: product.esimVariant,
+            planReference: product.planReference,
           },
         },
+        line_items: [
+          {
+            quantity: 1,
+            price_data: {
+              currency: product.currency.toLowerCase(),
+              unit_amount: product.priceCents,
+              product_data: {
+                name: `${product.name} (${product.dataLabel} / ${product.validityLabel})`,
+                description: isSandbox
+                  ? `Sandbox test eSIM (${product.planReference}) — cannot be installed on a phone.`
+                  : `${product.region} eSIM data plan (${product.planReference})`,
+              },
+            },
+          },
+        ],
+        metadata: {
+          orderId: order.id,
+          orderToken: order.orderToken,
+          esimVariant: product.esimVariant,
+          planReference: product.planReference,
+        },
+        success_url: successUrl,
+        cancel_url: cancelUrl,
       },
-    ],
-    metadata: {
-      orderId: order.id,
-      orderToken: order.orderToken,
-      esimVariant: product.esimVariant,
-      planReference: product.planReference,
-    },
-    success_url: `${origin}/shop/order/${order.orderToken}?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${origin}/shop?cancelled=1`,
-  });
+      {
+        idempotencyKey: `stripe-checkout-${order.id}`,
+      }
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Stripe session creation failed.';
+    updateShopOrder(order.id, {
+      paymentStatus: 'failed',
+      errorMessage: message.slice(0, 300),
+    });
+    throw new Error(message);
+  }
 
   if (!session.url) {
     updateShopOrder(order.id, {
@@ -300,6 +440,41 @@ export async function checkoutWithStripe(
     checkoutUrl: session.url,
     order: updated,
   };
+}
+
+export async function syncStripeOrderStatus(orderId: string): Promise<ShopOrder> {
+  let order = getShopOrderById(orderId);
+  if (!order) {
+    throw new Error('Order not found.');
+  }
+
+  if (order.paymentProvider === 'stripe' && order.stripeSessionId && order.paymentStatus !== 'paid') {
+    const stripe = getStripeClient();
+    if (!stripe) {
+      throw new Error('STRIPE_SECRET_KEY is not configured on this server.');
+    }
+    const session = await stripe.checkout.sessions.retrieve(order.stripeSessionId);
+    if (session.payment_status === 'paid') {
+      order = updateShopOrder(order.id, { paymentStatus: 'paid', errorMessage: null })!;
+    } else if (session.status === 'expired') {
+      order = updateShopOrder(order.id, {
+        paymentStatus: 'failed',
+        errorMessage: 'Stripe Checkout session expired before payment completed.',
+      })!;
+      return order;
+    } else {
+      return order;
+    }
+  }
+
+  if (
+    (order.paymentStatus === 'paid' || order.paymentStatus === 'demo_free') &&
+    order.fulfillmentStatus !== 'provisioned'
+  ) {
+    order = await provisionOrderWithFirsty(order.id);
+  }
+
+  return order;
 }
 
 export async function handleStripeWebhookEvent(
@@ -331,8 +506,21 @@ export async function handleStripeWebhookEvent(
       updateShopOrder(order.id, {
         paymentStatus: 'paid',
         stripeSessionId: session.id,
+        errorMessage: null,
       });
       await provisionOrderWithFirsty(order.id);
+    }
+  } else if (event.type === 'checkout.session.async_payment_failed') {
+    const session = event.data.object as Stripe.Checkout.Session;
+    const orderId = session.metadata?.orderId || session.client_reference_id || null;
+    const order =
+      (orderId ? getShopOrderById(orderId) : null) ||
+      (session.id ? getShopOrderByStripeSession(session.id) : null);
+    if (order && order.paymentStatus !== 'paid') {
+      updateShopOrder(order.id, {
+        paymentStatus: 'failed',
+        errorMessage: 'Stripe asynchronous payment failed.',
+      });
     }
   } else if (event.type === 'checkout.session.expired') {
     const session = event.data.object as Stripe.Checkout.Session;
@@ -354,7 +542,8 @@ export async function getPublicOrderReceipt(
   let order = getShopOrderByToken(orderToken);
   if (!order) return null;
 
-  // If returning from Stripe before the webhook lands, safely verify payment status directly with Stripe
+  // If returning from Stripe before the webhook lands (or without a webhook configured),
+  // verify payment status directly with Stripe API server-side.
   if (
     order.paymentProvider === 'stripe' &&
     order.paymentStatus === 'pending' &&
@@ -365,13 +554,24 @@ export async function getPublicOrderReceipt(
       try {
         const session = await stripe.checkout.sessions.retrieve(order.stripeSessionId);
         if (session.payment_status === 'paid') {
-          updateShopOrder(order.id, { paymentStatus: 'paid' });
+          updateShopOrder(order.id, { paymentStatus: 'paid', errorMessage: null });
           order = await provisionOrderWithFirsty(order.id);
+        } else if (session.status === 'expired') {
+          order = updateShopOrder(order.id, {
+            paymentStatus: 'failed',
+            errorMessage: 'Stripe Checkout session expired before payment completed.',
+          })!;
         }
       } catch {
-        // Keep current status; webhook can still settle it
+        // Keep current status; webhook or manual sync can still settle it
       }
     }
+  } else if (
+    order.paymentProvider === 'stripe' &&
+    order.paymentStatus === 'paid' &&
+    order.fulfillmentStatus === 'pending'
+  ) {
+    order = await provisionOrderWithFirsty(order.id);
   }
 
   let installLinks = null;

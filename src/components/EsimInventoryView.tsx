@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ChevronRight, ExternalLink, Loader2, RefreshCw, Search, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ChevronRight,
+  ExternalLink,
+  Loader2,
+  RefreshCw,
+  Search,
+  X,
+} from 'lucide-react';
 import {
   ApiClientError,
   createEsimPackageOrder,
@@ -20,7 +28,12 @@ import {
   type PackagePlan,
   type ProfileSummary,
 } from '../types/firsty';
-import { DataUsageProgressBar } from './DataUsageProgressBar';
+import {
+  calculateUsagePercent,
+  DataUsageProgressBar,
+  formatUsageAmount,
+  USAGE_ALERT_THRESHOLD_PERCENT,
+} from './DataUsageProgressBar';
 import { QrCodeCanvas } from './QrCodeCanvas';
 
 interface EsimInventoryViewProps {
@@ -101,6 +114,79 @@ function summarizeDataUsage(usage: EsimUsageData | null): {
   return { used, total, remaining, unit, unlimited, hasData: true };
 }
 
+interface PackageThresholdAlert {
+  packageReference: string;
+  percent: number;
+  used: number;
+  total: number;
+  unit: string;
+}
+
+interface EsimUsageAlertSummary {
+  exceedsThreshold: boolean;
+  maxPercent: number | null;
+  alertPackages: PackageThresholdAlert[];
+}
+
+function evaluateUsageAlerts(
+  usage: EsimUsageData | null,
+  threshold = USAGE_ALERT_THRESHOLD_PERCENT
+): EsimUsageAlertSummary {
+  if (!usage) {
+    return { exceedsThreshold: false, maxPercent: null, alertPackages: [] };
+  }
+
+  const alertPackages: PackageThresholdAlert[] = [];
+  let maxPercent: number | null = null;
+
+  for (const pkg of usage.packages || []) {
+    if (pkg.type && pkg.type.toLowerCase() !== 'data') continue;
+    const used = pkg.usage?.used ?? 0;
+    const total = pkg.usage?.total ?? 0;
+    const unlimited = Boolean(pkg.usage?.unlimited);
+    const pct = calculateUsagePercent(used, total, unlimited);
+    if (pct !== null) {
+      maxPercent = maxPercent === null ? pct : Math.max(maxPercent, pct);
+      if (pct > threshold) {
+        alertPackages.push({
+          packageReference: pkg.packageReference,
+          percent: pct,
+          used,
+          total,
+          unit: pkg.usage?.unit || 'mb',
+        });
+      }
+    }
+  }
+
+  const totalBucket = usage.totals?.data;
+  if (totalBucket) {
+    const pct = calculateUsagePercent(
+      totalBucket.used ?? 0,
+      totalBucket.total ?? 0,
+      Boolean(totalBucket.unlimited)
+    );
+    if (pct !== null) {
+      maxPercent = maxPercent === null ? pct : Math.max(maxPercent, pct);
+      if (pct > threshold && alertPackages.length === 0) {
+        alertPackages.push({
+          packageReference: 'Combined Data',
+          percent: pct,
+          used: totalBucket.used ?? 0,
+          total: totalBucket.total ?? 0,
+          unit: totalBucket.unit || 'mb',
+        });
+      }
+    }
+  }
+
+  return {
+    exceedsThreshold: alertPackages.length > 0,
+    maxPercent,
+    alertPackages,
+  };
+}
+
 export function EsimInventoryView({
   profiles,
   loading,
@@ -112,6 +198,7 @@ export function EsimInventoryView({
 }: EsimInventoryViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [variantFilter, setVariantFilter] = useState<'all' | 'sandbox' | 'real'>('all');
+  const [alertsOnly, setAlertsOnly] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
 
   const [detail, setDetail] = useState<EsimDetail | null>(null);
@@ -130,12 +217,31 @@ export function EsimInventoryView({
   const [pkgError, setPkgError] = useState<FirstyErrorPayload | null>(null);
   const [paidPkgConfirmOpen, setPaidPkgConfirmOpen] = useState(false);
 
+  const alertMapByEsim = useMemo(() => {
+    const map: Record<string, EsimUsageAlertSummary> = {};
+    for (const [esimRef, state] of Object.entries(usageByEsim)) {
+      map[esimRef] = evaluateUsageAlerts(state.data);
+    }
+    return map;
+  }, [usageByEsim]);
+
+  const highUsageProfileCount = useMemo(() => {
+    return profiles.filter((p) => {
+      const ref = p.esim?.esimReference;
+      return Boolean(ref && alertMapByEsim[ref]?.exceedsThreshold);
+    }).length;
+  }, [profiles, alertMapByEsim]);
+
   const filteredProfiles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return profiles.filter((p) => {
       const variant = p.esim?.esimVariant || '';
       if (variantFilter === 'sandbox' && variant !== SANDBOX_VARIANT) return false;
       if (variantFilter === 'real' && variant === SANDBOX_VARIANT) return false;
+      if (alertsOnly) {
+        const ref = p.esim?.esimReference;
+        if (!ref || !alertMapByEsim[ref]?.exceedsThreshold) return false;
+      }
       if (!q) return true;
       return (
         p.profileReference.toLowerCase().includes(q) ||
@@ -145,7 +251,7 @@ export function EsimInventoryView({
         variant.toLowerCase().includes(q)
       );
     });
-  }, [profiles, searchQuery, variantFilter]);
+  }, [profiles, searchQuery, variantFilter, alertsOnly, alertMapByEsim]);
 
   const loadInspector = useCallback(
     async (profileReference: string, esimReference: string) => {
@@ -360,56 +466,93 @@ export function EsimInventoryView({
       />
 
       {/* Real-time Usage section */}
-      <div className="border-t border-line pt-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold text-ink">Real-Time Data Usage</h3>
-          <span className="text-[11px] font-mono text-ink-muted truncate">
-            /esims/{detail.esimReference}/usage
-          </span>
-        </div>
+      {(() => {
+        const inspectorAlerts = evaluateUsageAlerts(usage);
+        return (
+          <div className="border-t border-line pt-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h3 className="text-xs font-semibold text-ink">Real-Time Data Usage</h3>
+                {inspectorAlerts.exceedsThreshold && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-danger">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>&gt;{USAGE_ALERT_THRESHOLD_PERCENT}% Alert</span>
+                  </span>
+                )}
+              </div>
+              <span className="text-[11px] font-mono text-ink-muted truncate">
+                /esims/{detail.esimReference}/usage
+              </span>
+            </div>
 
-        {usage && (usage.totals?.data || (usage.packages && usage.packages.length > 0)) ? (
-          <div className="space-y-3">
-            {usage.totals?.data && (usage.packages?.length ?? 0) > 1 && (
-              <DataUsageProgressBar
-                used={usage.totals.data.used}
-                total={usage.totals.data.total}
-                remaining={usage.totals.data.remaining}
-                unit={usage.totals.data.unit || 'mb'}
-                unlimited={Boolean(usage.totals.data.unlimited)}
-                label="Total Combined Data"
-                sublabel={`Aggregated across ${usage.packages.length} active packages`}
-              />
+            {inspectorAlerts.exceedsThreshold && (
+              <div
+                role="alert"
+                className="bg-danger-bg border border-danger-border rounded-lg lg:rounded-md px-3.5 py-2.5 text-xs text-danger flex items-start gap-2.5"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="space-y-0.5 min-w-0">
+                  <p className="font-semibold">
+                    High Consumption Alert (&gt;{USAGE_ALERT_THRESHOLD_PERCENT}% threshold exceeded)
+                  </p>
+                  <p className="text-[11px] opacity-90">
+                    {inspectorAlerts.alertPackages
+                      .map(
+                        (a) =>
+                          `${a.packageReference}: ${Math.round(a.percent)}% (${formatUsageAmount(a.used, a.unit)} / ${formatUsageAmount(a.total, a.unit)})`
+                      )
+                      .join(' · ')}
+                  </p>
+                </div>
+              </div>
             )}
 
-            {usage.packages.map((entry) => {
-              const total = entry.usage?.total || 0;
-              const used = entry.usage?.used || 0;
-              const remaining = entry.usage?.remaining ?? Math.max(0, total - used);
-              return (
-                <DataUsageProgressBar
-                  key={entry.packageReference}
-                  used={used}
-                  total={total}
-                  remaining={remaining}
-                  unit={entry.usage?.unit || 'mb'}
-                  unlimited={Boolean(entry.usage?.unlimited)}
-                  label={entry.packageReference}
-                  sublabel={
-                    entry.externalTransactionId
-                      ? `Type: ${entry.type} · Tx: ${entry.externalTransactionId}`
-                      : `Type: ${entry.type}`
-                  }
-                />
-              );
-            })}
+            {usage && (usage.totals?.data || (usage.packages && usage.packages.length > 0)) ? (
+              <div className="space-y-3">
+                {usage.totals?.data && (usage.packages?.length ?? 0) > 1 && (
+                  <DataUsageProgressBar
+                    used={usage.totals.data.used}
+                    total={usage.totals.data.total}
+                    remaining={usage.totals.data.remaining}
+                    unit={usage.totals.data.unit || 'mb'}
+                    unlimited={Boolean(usage.totals.data.unlimited)}
+                    label="Total Combined Data"
+                    sublabel={`Aggregated across ${usage.packages.length} active packages`}
+                    alertThreshold={USAGE_ALERT_THRESHOLD_PERCENT}
+                  />
+                )}
+
+                {usage.packages.map((entry) => {
+                  const total = entry.usage?.total || 0;
+                  const used = entry.usage?.used || 0;
+                  const remaining = entry.usage?.remaining ?? Math.max(0, total - used);
+                  return (
+                    <DataUsageProgressBar
+                      key={entry.packageReference}
+                      used={used}
+                      total={total}
+                      remaining={remaining}
+                      unit={entry.usage?.unit || 'mb'}
+                      unlimited={Boolean(entry.usage?.unlimited)}
+                      label={entry.packageReference}
+                      alertThreshold={USAGE_ALERT_THRESHOLD_PERCENT}
+                      sublabel={
+                        entry.externalTransactionId
+                          ? `Type: ${entry.type} · Tx: ${entry.externalTransactionId}`
+                          : `Type: ${entry.type}`
+                      }
+                    />
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-xs text-ink-muted">
+                No active usage reported yet. Attach a package below to see allowance counters.
+              </p>
+            )}
           </div>
-        ) : (
-          <p className="text-xs text-ink-muted">
-            No active usage reported yet. Attach a package below to see allowance counters.
-          </p>
-        )}
-      </div>
+        );
+      })()}
 
       {/* Active packages list */}
       <div className="border-t border-line pt-5 space-y-3">
@@ -418,17 +561,52 @@ export function EsimInventoryView({
           <p className="text-xs text-ink-muted">No packages attached to this eSIM yet.</p>
         ) : (
           <div className="divide-y divide-line-subtle border border-line rounded-lg lg:rounded-md overflow-hidden">
-            {packages.map((pkg) => (
-              <div key={pkg.packageReference} className="px-3.5 py-2.5 text-xs bg-canvas">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono font-medium text-ink">{pkg.planReference}</span>
-                  <span className="text-ink-secondary">{pkg.status}</span>
+            {packages.map((pkg) => {
+              const matchedUsage = usage?.packages?.find(
+                (u) => u.packageReference === pkg.packageReference
+              );
+              const pkgPct =
+                matchedUsage && (!matchedUsage.type || matchedUsage.type.toLowerCase() === 'data')
+                  ? calculateUsagePercent(
+                      matchedUsage.usage?.used ?? 0,
+                      matchedUsage.usage?.total ?? 0,
+                      Boolean(matchedUsage.usage?.unlimited)
+                    )
+                  : null;
+              const pkgAlert = pkgPct !== null && pkgPct > USAGE_ALERT_THRESHOLD_PERCENT;
+              return (
+                <div
+                  key={pkg.packageReference}
+                  className={`px-3.5 py-2.5 text-xs ${
+                    pkgAlert ? 'bg-danger-bg/60 border-l-4 border-l-danger' : 'bg-canvas'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`font-mono font-medium ${pkgAlert ? 'text-danger' : 'text-ink'}`}>
+                      {pkg.planReference}
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {pkgAlert && pkgPct !== null && (
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-danger">
+                          <AlertTriangle className="w-3 h-3 shrink-0" />
+                          <span>{Math.round(pkgPct)}% used</span>
+                        </span>
+                      )}
+                      <span className={pkgAlert ? 'text-danger font-medium' : 'text-ink-secondary'}>
+                        {pkg.status}
+                      </span>
+                    </div>
+                  </div>
+                  <div
+                    className={`mt-1 text-[11px] font-mono tabular-nums ${
+                      pkgAlert ? 'text-danger/85' : 'text-ink-muted'
+                    }`}
+                  >
+                    {pkg.packageReference} · Expires {formatDate(pkg.expiresAt)}
+                  </div>
                 </div>
-                <div className="mt-1 text-[11px] text-ink-muted font-mono tabular-nums">
-                  {pkg.packageReference} · Expires {formatDate(pkg.expiresAt)}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -576,6 +754,25 @@ export function EsimInventoryView({
 
           <button
             type="button"
+            onClick={() => setAlertsOnly((prev) => !prev)}
+            aria-pressed={alertsOnly}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] lg:min-h-0 text-xs font-medium rounded-xl lg:rounded-md border transition-colors whitespace-nowrap ${
+              alertsOnly
+                ? 'bg-danger text-white border-danger'
+                : highUsageProfileCount > 0
+                  ? 'bg-danger-bg text-danger border-danger-border hover:opacity-90'
+                  : 'bg-surface text-ink-secondary border-line hover:bg-surface-muted'
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              Alerts (&gt;{USAGE_ALERT_THRESHOLD_PERCENT}%)
+              {highUsageProfileCount > 0 ? ` · ${highUsageProfileCount}` : ''}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               void fetchAllEsimsUsage(profiles);
               if (selectedKey) {
@@ -599,6 +796,29 @@ export function EsimInventoryView({
           </button>
         </div>
       </div>
+
+      {highUsageProfileCount > 0 && (
+        <div
+          role="alert"
+          className="bg-danger-bg border border-danger-border rounded-xl lg:rounded-md px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-danger"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span className="font-medium">
+              Consumption Alert: {highUsageProfileCount}{' '}
+              {highUsageProfileCount === 1 ? 'eSIM has' : 'eSIMs have'} a data package exceeding{' '}
+              {USAGE_ALERT_THRESHOLD_PERCENT}% usage.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAlertsOnly((prev) => !prev)}
+            className="px-3 py-1.5 min-h-[34px] text-xs font-semibold rounded-md border border-danger-border bg-surface text-danger hover:bg-danger hover:text-white transition-colors whitespace-nowrap shrink-0"
+          >
+            {alertsOnly ? 'Show All eSIMs' : 'Filter Alerts Only'}
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="bg-danger-bg border border-danger-border rounded-xl lg:rounded-md p-4 text-sm text-danger">
@@ -638,6 +858,9 @@ export function EsimInventoryView({
               const esim = profile.esim;
               const rowUsageState = esim?.esimReference ? usageByEsim[esim.esimReference] : undefined;
               const rowSummary = summarizeDataUsage(rowUsageState?.data ?? null);
+              const rowAlert = esim?.esimReference ? alertMapByEsim[esim.esimReference] : undefined;
+              const isHighUsage = Boolean(rowAlert?.exceedsThreshold);
+              const firstAlertPkg = rowAlert?.alertPackages[0];
               return (
                 <button
                   key={profile.profileReference}
@@ -645,11 +868,19 @@ export function EsimInventoryView({
                   onClick={() =>
                     esim && handleSelectProfile(profile.profileReference, esim.esimReference, true)
                   }
-                  className="w-full text-left bg-surface border border-line rounded-2xl p-4 hover:bg-surface-muted/40 active:scale-[0.99] transition-all space-y-3"
+                  className={`w-full text-left border rounded-2xl p-4 active:scale-[0.99] transition-all space-y-3 ${
+                    isHighUsage
+                      ? 'bg-danger-bg/50 border-danger-border hover:bg-danger-bg/75'
+                      : 'bg-surface border-line hover:bg-surface-muted/40'
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-ink truncate">
+                      <p
+                        className={`text-sm font-semibold truncate ${
+                          isHighUsage ? 'text-danger' : 'text-ink'
+                        }`}
+                      >
                         {profile.externalProfileId || 'Unnamed profile'}
                       </p>
                       <p className="mt-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
@@ -657,17 +888,24 @@ export function EsimInventoryView({
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span
-                        className={`text-xs font-medium ${
-                          esim?.lifecycleStatus === 'active'
-                            ? 'text-success'
-                            : esim?.lifecycleStatus === 'terminated'
-                              ? 'text-danger'
-                              : 'text-ink-secondary'
-                        }`}
-                      >
-                        {esim?.lifecycleStatus || '—'}
-                      </span>
+                      {isHighUsage ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-danger">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                          <span>&gt;{USAGE_ALERT_THRESHOLD_PERCENT}%</span>
+                        </span>
+                      ) : (
+                        <span
+                          className={`text-xs font-medium ${
+                            esim?.lifecycleStatus === 'active'
+                              ? 'text-success'
+                              : esim?.lifecycleStatus === 'terminated'
+                                ? 'text-danger'
+                                : 'text-ink-secondary'
+                          }`}
+                        >
+                          {esim?.lifecycleStatus || '—'}
+                        </span>
+                      )}
                       <ChevronRight className="w-4 h-4 text-ink-muted" />
                     </div>
                   </div>
@@ -688,6 +926,13 @@ export function EsimInventoryView({
                         unit={rowSummary.unit}
                         unlimited={rowSummary.unlimited}
                         label={`Data usage for ${profile.externalProfileId || profile.profileReference}`}
+                        alertThreshold={USAGE_ALERT_THRESHOLD_PERCENT}
+                        forceAlert={isHighUsage}
+                        alertDetail={
+                          firstAlertPkg
+                            ? `${firstAlertPkg.packageReference}: ${Math.round(firstAlertPkg.percent)}% used`
+                            : undefined
+                        }
                         compact
                       />
                     )}
@@ -744,6 +989,11 @@ export function EsimInventoryView({
                       ? usageByEsim[esim.esimReference]
                       : undefined;
                     const rowSummary = summarizeDataUsage(rowUsageState?.data ?? null);
+                    const rowAlert = esim?.esimReference
+                      ? alertMapByEsim[esim.esimReference]
+                      : undefined;
+                    const isHighUsage = Boolean(rowAlert?.exceedsThreshold);
+                    const firstAlertPkg = rowAlert?.alertPackages[0];
                     return (
                       <tr
                         key={profile.profileReference}
@@ -751,11 +1001,21 @@ export function EsimInventoryView({
                           esim && handleSelectProfile(profile.profileReference, esim.esimReference)
                         }
                         className={`cursor-pointer transition-colors ${
-                          isSelected ? 'bg-accent-soft' : 'hover:bg-surface-muted/50'
+                          isHighUsage
+                            ? isSelected
+                              ? 'bg-danger-bg border-l-4 border-l-danger'
+                              : 'bg-danger-bg/55 hover:bg-danger-bg/85 border-l-4 border-l-danger'
+                            : isSelected
+                              ? 'bg-accent-soft'
+                              : 'hover:bg-surface-muted/50'
                         }`}
                       >
                         <td className="py-3 px-4 align-top">
-                          <div className="font-medium text-ink truncate max-w-[170px]">
+                          <div
+                            className={`font-medium truncate max-w-[170px] ${
+                              isHighUsage ? 'text-danger font-semibold' : 'text-ink'
+                            }`}
+                          >
                             {profile.externalProfileId || 'Unnamed profile'}
                           </div>
                           <div className="mt-0.5 font-mono text-[11px] text-ink-muted tabular-nums">
@@ -784,23 +1044,39 @@ export function EsimInventoryView({
                               unit={rowSummary.unit}
                               unlimited={rowSummary.unlimited}
                               label={`Data usage for ${profile.externalProfileId || profile.profileReference}`}
+                              alertThreshold={USAGE_ALERT_THRESHOLD_PERCENT}
+                              forceAlert={isHighUsage}
+                              alertDetail={
+                                firstAlertPkg
+                                  ? `${firstAlertPkg.packageReference}: ${Math.round(firstAlertPkg.percent)}% used`
+                                  : undefined
+                              }
                               compact
                             />
                           )}
                         </td>
                         <td className="py-3 px-4 align-top whitespace-nowrap">
-                          <div
-                            className={`font-medium ${
-                              esim?.lifecycleStatus === 'active'
-                                ? 'text-success'
-                                : esim?.lifecycleStatus === 'terminated'
-                                  ? 'text-danger'
-                                  : 'text-ink-secondary'
-                            }`}
-                          >
-                            {esim?.lifecycleStatus || '—'}
+                          {isHighUsage ? (
+                            <div className="inline-flex items-center gap-1 font-semibold text-danger">
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                              <span>&gt;{USAGE_ALERT_THRESHOLD_PERCENT}% Usage</span>
+                            </div>
+                          ) : (
+                            <div
+                              className={`font-medium ${
+                                esim?.lifecycleStatus === 'active'
+                                  ? 'text-success'
+                                  : esim?.lifecycleStatus === 'terminated'
+                                    ? 'text-danger'
+                                    : 'text-ink-secondary'
+                              }`}
+                            >
+                              {esim?.lifecycleStatus || '—'}
+                            </div>
+                          )}
+                          <div className="text-[11px] text-ink-muted">
+                            {isHighUsage ? esim?.lifecycleStatus || '—' : esim?.status || '—'}
                           </div>
-                          <div className="text-[11px] text-ink-muted">{esim?.status || '—'}</div>
                         </td>
                       </tr>
                     );

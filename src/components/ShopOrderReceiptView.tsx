@@ -35,25 +35,48 @@ export function ShopOrderReceiptView({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [pollCount, setPollCount] = useState(0);
 
   const currentTheme = THEMES.find((t) => t.id === activeTheme) || THEMES[0];
 
-  const loadReceipt = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchPublicOrderReceipt(orderToken);
-      setReceipt(data);
-    } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Could not load order receipt.');
-    } finally {
-      setLoading(false);
-    }
-  }, [orderToken]);
+  const loadReceipt = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      setError(null);
+      try {
+        const data = await fetchPublicOrderReceipt(orderToken);
+        setReceipt(data);
+      } catch (err) {
+        if (!silent) {
+          setError(err instanceof ApiClientError ? err.message : 'Could not load order receipt.');
+        }
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [orderToken]
+  );
 
   useEffect(() => {
-    void loadReceipt();
+    setPollCount(0);
+    void loadReceipt(false);
   }, [loadReceipt]);
+
+  // Auto-poll briefly when returning from Stripe while payment/eSIM provisioning settles
+  useEffect(() => {
+    const order = receipt?.order;
+    if (!order) return;
+    const isSettling =
+      order.paymentStatus === 'pending' ||
+      (order.paymentStatus === 'paid' && order.fulfillmentStatus === 'pending');
+    if (!isSettling || pollCount >= 6) return;
+
+    const timer = window.setTimeout(() => {
+      setPollCount((c) => c + 1);
+      void loadReceipt(true);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [receipt, pollCount, loadReceipt]);
 
   const handleCopyReceiptLink = async () => {
     try {
@@ -159,6 +182,23 @@ export function ShopOrderReceiptView({
                       ? 'Free Demo'
                       : `${(receipt.order.amountCents / 100).toFixed(2)} ${receipt.order.currency}`}
                   </p>
+                  {receipt.order.paymentProvider === 'stripe' && (
+                    <p
+                      className={`text-[11px] ${
+                        receipt.order.paymentStatus === 'paid'
+                          ? 'text-success'
+                          : receipt.order.paymentStatus === 'failed'
+                            ? 'text-danger'
+                            : 'text-warning'
+                      }`}
+                    >
+                      {receipt.order.paymentStatus === 'paid'
+                        ? 'Paid via Stripe'
+                        : receipt.order.paymentStatus === 'failed'
+                          ? 'Payment failed / expired'
+                          : 'Confirming with Stripe…'}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <p className="text-[11px] text-ink-muted">Variant</p>

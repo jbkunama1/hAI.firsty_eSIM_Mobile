@@ -1563,57 +1563,85 @@ export function ShopStorefrontView({
             )}
 
             {/* Payment Option Selector */}
-            <div className="space-y-2">
-              <p className="text-xs font-medium text-ink-secondary">Checkout Option</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {selectedProduct.esimVariant === SANDBOX_VARIANT && (
-                  <button
-                    type="button"
-                    onClick={() => setCheckoutMethod('sandbox_demo')}
-                    className={`text-left p-3.5 rounded-xl lg:rounded-md border transition-colors ${
-                      checkoutMethod === 'sandbox_demo'
-                        ? 'border-accent bg-accent-soft text-ink'
-                        : 'border-line bg-canvas text-ink-secondary hover:bg-surface-muted'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-ink">No-Payment Demo</span>
-                      {checkoutMethod === 'sandbox_demo' && (
-                        <CheckCircle2 className="w-4 h-4 text-accent shrink-0" />
-                      )}
-                    </div>
-                    <p className="mt-1 text-[11px] text-ink-muted">
-                      $0.00 · Instant sandbox eSIM receipt
-                    </p>
-                  </button>
-                )}
+            {(() => {
+              const stripeOnlyLive =
+                storefrontOnly &&
+                catalog?.settings.checkoutMode === 'stripe' &&
+                Boolean(catalog?.stripeReady);
 
-                <button
-                  type="button"
-                  onClick={() => setCheckoutMethod('stripe')}
-                  className={`text-left p-3.5 rounded-xl lg:rounded-md border transition-colors ${
-                    checkoutMethod === 'stripe'
-                      ? 'border-accent bg-accent-soft text-ink'
-                      : 'border-line bg-canvas text-ink-secondary hover:bg-surface-muted'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-ink inline-flex items-center gap-1.5">
-                      <CreditCard className="w-3.5 h-3.5 text-accent" />
-                      <span>Stripe Checkout</span>
-                    </span>
-                    {checkoutMethod === 'stripe' && (
-                      <CheckCircle2 className="w-4 h-4 text-accent shrink-0" />
-                    )}
+              if (stripeOnlyLive) {
+                return (
+                  <div className="p-3.5 rounded-xl lg:rounded-md border border-accent bg-accent-soft text-ink space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold inline-flex items-center gap-1.5">
+                        <CreditCard className="w-3.5 h-3.5 text-accent" />
+                        <span>Secure Stripe Checkout</span>
+                      </span>
+                      <span className="text-sm font-bold tabular-nums">
+                        {formatPrice(selectedProduct.priceCents, selectedProduct.currency)}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-ink-secondary">
+                      Card, Apple Pay, Google Pay &amp; promo codes · Instant eSIM QR code right after payment.
+                    </p>
                   </div>
-                  <p className="mt-1 text-[11px] text-ink-muted">
-                    {catalog?.stripeReady
-                      ? `${formatPrice(selectedProduct.priceCents, selectedProduct.currency)} · Card / Apple Pay`
-                      : 'Requires STRIPE_SECRET_KEY in Secrets'}
-                  </p>
-                </button>
-              </div>
-            </div>
+                );
+              }
+
+              return (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-ink-secondary">Checkout Option</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {selectedProduct.esimVariant === SANDBOX_VARIANT && (
+                      <button
+                        type="button"
+                        onClick={() => setCheckoutMethod('sandbox_demo')}
+                        className={`text-left p-3.5 rounded-xl lg:rounded-md border transition-colors ${
+                          checkoutMethod === 'sandbox_demo'
+                            ? 'border-accent bg-accent-soft text-ink'
+                            : 'border-line bg-canvas text-ink-secondary hover:bg-surface-muted'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-ink">No-Payment Demo</span>
+                          {checkoutMethod === 'sandbox_demo' && (
+                            <CheckCircle2 className="w-4 h-4 text-accent shrink-0" />
+                          )}
+                        </div>
+                        <p className="mt-1 text-[11px] text-ink-muted">
+                          $0.00 · Instant sandbox eSIM receipt
+                        </p>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setCheckoutMethod('stripe')}
+                      className={`text-left p-3.5 rounded-xl lg:rounded-md border transition-colors ${
+                        checkoutMethod === 'stripe'
+                          ? 'border-accent bg-accent-soft text-ink'
+                          : 'border-line bg-canvas text-ink-secondary hover:bg-surface-muted'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-ink inline-flex items-center gap-1.5">
+                          <CreditCard className="w-3.5 h-3.5 text-accent" />
+                          <span>Stripe Checkout</span>
+                        </span>
+                        {checkoutMethod === 'stripe' && (
+                          <CheckCircle2 className="w-4 h-4 text-accent shrink-0" />
+                        )}
+                      </div>
+                      <p className="mt-1 text-[11px] text-ink-muted">
+                        {catalog?.stripeReady
+                          ? `${formatPrice(selectedProduct.priceCents, selectedProduct.currency)} · Card, Apple Pay & Promo Codes`
+                          : 'Set STRIPE_SECRET_KEY in Secrets to enable'}
+                      </p>
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
 
             <form onSubmit={handleCheckoutSubmit} className="space-y-4">
               <div>

@@ -419,10 +419,23 @@ export interface ShopOrder {
   updatedAt: string;
 }
 
+export type StripeKeyMode = 'test' | 'live' | 'invalid_publishable' | 'unset';
+
 export interface StripeIntegrationStatus {
   secretKeyConfigured: boolean;
   webhookSecretConfigured: boolean;
+  mode: StripeKeyMode;
+  keyHint: string | null;
   recommendedWebhookUrl: string | null;
+}
+
+export interface StripeConnectionTestResult {
+  ok: boolean;
+  mode: 'test' | 'live';
+  keyHint: string;
+  availableCurrencies: string[];
+  webhookSecretConfigured: boolean;
+  message: string;
 }
 
 export interface PublicShopCatalogResponse {

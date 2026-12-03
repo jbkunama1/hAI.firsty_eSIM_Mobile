@@ -448,6 +448,33 @@ export async function fetchAdminShopOverview(token: string): Promise<AdminShopOv
   return resp.data;
 }
 
+export async function testAdminStripeConnection(
+  token: string
+): Promise<import('../types/firsty').StripeConnectionTestResult> {
+  const resp = await requestJson<{ data: import('../types/firsty').StripeConnectionTestResult }>(
+    '/api/admin/stripe/test',
+    {
+      method: 'POST',
+      headers: adminAuthHeaders(token),
+    }
+  );
+  return resp.data;
+}
+
+export async function syncAdminShopOrder(
+  token: string,
+  orderId: string
+): Promise<import('../types/firsty').ShopOrder> {
+  const resp = await requestJson<{ data: import('../types/firsty').ShopOrder }>(
+    `/api/admin/shop/orders/${encodeURIComponent(orderId)}/sync`,
+    {
+      method: 'POST',
+      headers: adminAuthHeaders(token),
+    }
+  );
+  return resp.data;
+}
+
 export async function saveAdminShopSettings(
   token: string,
   input: {

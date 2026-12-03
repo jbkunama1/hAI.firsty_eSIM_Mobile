@@ -71,6 +71,8 @@ import {
   getPublicOrderReceipt,
   getStripeStatus,
   handleStripeWebhookEvent,
+  syncStripeOrderStatus,
+  verifyStripeConnection,
 } from './src/server/shopService.ts';
 import { z } from 'zod';
 
@@ -285,7 +287,7 @@ async function startServer(): Promise<void> {
         });
         return;
       }
-      const result = await checkoutWithStripe(req, parsed.data);
+      const result = await checkoutWithStripe(req, parsed.data, { storefrontPort: false });
       res.status(201).json({ data: result });
     } catch (err) {
       res.status(400).json({
@@ -1011,6 +1013,43 @@ async function startServer(): Promise<void> {
     }
   });
 
+  app.post('/api/admin/stripe/test', requireAdmin, async (_req, res) => {
+    try {
+      const result = await verifyStripeConnection();
+      res.json({ data: result });
+    } catch (err) {
+      res.status(400).json({
+        error: {
+          status: 400,
+          title: 'Stripe connection check failed',
+          detail: err instanceof Error ? err.message : 'Unable to reach Stripe API.',
+        },
+      });
+    }
+  });
+
+  app.post('/api/admin/shop/orders/:orderId/sync', requireAdmin, async (req, res) => {
+    try {
+      const orderId = String(req.params.orderId || '').trim();
+      if (!/^[A-Za-z0-9_-]{4,64}$/.test(orderId)) {
+        res.status(400).json({
+          error: { status: 400, title: 'Invalid order ID' },
+        });
+        return;
+      }
+      const order = await syncStripeOrderStatus(orderId);
+      res.json({ data: order });
+    } catch (err) {
+      res.status(400).json({
+        error: {
+          status: 400,
+          title: 'Order sync failed',
+          detail: err instanceof Error ? err.message : 'Could not sync Stripe order status.',
+        },
+      });
+    }
+  });
+
   app.patch('/api/admin/shop/settings', requireAdmin, (req, res) => {
     try {
       const parsed = AdminSettingsSchema.safeParse(req.body || {});
@@ -1224,7 +1263,7 @@ async function startServer(): Promise<void> {
           });
           return;
         }
-        const result = await checkoutSandboxDemo(parsed.data);
+        const result = await checkoutSandboxDemo(parsed.data, { storefrontPort: true });
         res.status(201).json({ data: result });
       } catch (err) {
         res.status(400).json({
@@ -1251,7 +1290,7 @@ async function startServer(): Promise<void> {
           });
           return;
         }
-        const result = await checkoutWithStripe(req, parsed.data);
+        const result = await checkoutWithStripe(req, parsed.data, { storefrontPort: true });
         res.status(201).json({ data: result });
       } catch (err) {
         res.status(400).json({

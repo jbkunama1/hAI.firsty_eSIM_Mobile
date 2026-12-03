@@ -26,6 +26,8 @@ import {
   saveAdminShopProduct,
   saveAdminShopSettings,
   seedAdminDemoCatalog,
+  syncAdminShopOrder,
+  testAdminStripeConnection,
 } from '../lib/api';
 import {
   CONTINENT_LIST,
@@ -44,6 +46,7 @@ import {
   type ShopFeatureHighlight,
   type ShopProduct,
   type ShopSectionBlock,
+  type StripeConnectionTestResult,
 } from '../types/firsty';
 import { ShopPageBuilder } from './ShopPageBuilder';
 
@@ -118,6 +121,9 @@ export function AdminShopDatabasePanel({
     'export-json' | 'export-sqlite' | 'import-json' | 'import-sqlite' | null
   >(null);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
+  const [testingStripe, setTestingStripe] = useState(false);
+  const [stripeTestResult, setStripeTestResult] = useState<StripeConnectionTestResult | null>(null);
+  const [syncingOrderId, setSyncingOrderId] = useState<string | null>(null);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
   const sqliteInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -440,6 +446,65 @@ export function AdminShopDatabasePanel({
       setTimeout(() => setCopiedWebhook(false), 1800);
     } catch {
       setCopiedWebhook(false);
+    }
+  };
+
+  const handleTestStripeConnection = async () => {
+    setTestingStripe(true);
+    setStripeTestResult(null);
+    setNotice(null);
+    try {
+      const result = await testAdminStripeConnection(adminToken);
+      setStripeTestResult(result);
+      setNotice({ type: 'success', text: result.message });
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Stripe connection check failed.',
+      });
+    } finally {
+      setTestingStripe(false);
+    }
+  };
+
+  const handleEnableStripeCheckoutNow = async () => {
+    setSavingSettings(true);
+    setNotice(null);
+    try {
+      await saveAdminShopSettings(adminToken, { checkoutMode: 'stripe' });
+      setCheckoutMode('stripe');
+      setNotice({
+        type: 'success',
+        text: 'Stripe Checkout is now active as the default storefront payment method.',
+      });
+      await loadOverview();
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Could not switch checkout mode.',
+      });
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleSyncOrder = async (orderId: string) => {
+    setSyncingOrderId(orderId);
+    setNotice(null);
+    try {
+      const updated = await syncAdminShopOrder(adminToken, orderId);
+      setNotice({
+        type: 'success',
+        text: `Order ${updated.id} synced — payment: ${updated.paymentStatus}, fulfillment: ${updated.fulfillmentStatus}.`,
+      });
+      await loadOverview();
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Could not sync order with Stripe.',
+      });
+    } finally {
+      setSyncingOrderId(null);
     }
   };
 
@@ -1218,35 +1283,115 @@ export function AdminShopDatabasePanel({
         {/* ================= TAB 3: ORDERS & STRIPE ================= */}
         {studioTab === 'orders' && (
           <div className="space-y-5">
-            <div className="border border-line rounded-lg lg:rounded-md p-4 bg-canvas space-y-3 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-ink inline-flex items-center gap-1.5">
-                  <CreditCard className="w-4 h-4 text-accent" />
-                  <span>Stripe Checkout Configuration</span>
-                </span>
-                <div className="flex flex-wrap items-center gap-3">
-                  <span
-                    className={
-                      overview?.stripe.secretKeyConfigured
-                        ? 'text-success font-medium'
-                        : 'text-warning'
-                    }
-                  >
-                    STRIPE_SECRET_KEY:{' '}
-                    {overview?.stripe.secretKeyConfigured ? 'Configured' : 'Not set'}
+            <div className="border border-line rounded-lg lg:rounded-md p-4 sm:p-5 bg-canvas space-y-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <span className="font-semibold text-sm text-ink inline-flex items-center gap-1.5">
+                    <CreditCard className="w-4 h-4 text-accent" />
+                    <span>Stripe Checkout Configuration</span>
                   </span>
-                  <span
-                    className={
-                      overview?.stripe.webhookSecretConfigured
-                        ? 'text-success font-medium'
-                        : 'text-warning'
-                    }
+                  <p className="text-ink-muted">
+                    Hosted Stripe Checkout (Cards, Apple Pay, Google Pay &amp; Promo Codes) with automatic Firsty eSIM provisioning.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={testingStripe || !overview?.stripe.secretKeyConfigured}
+                    onClick={() => void handleTestStripeConnection()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] text-xs font-medium text-ink bg-surface border border-line rounded-md hover:bg-surface-muted disabled:opacity-50"
                   >
-                    STRIPE_WEBHOOK_SECRET:{' '}
-                    {overview?.stripe.webhookSecretConfigured ? 'Configured' : 'Not set'}
-                  </span>
+                    {testingStripe ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    )}
+                    <span>Test Stripe Connection</span>
+                  </button>
+                  {overview?.stripe.secretKeyConfigured && checkoutMode !== 'stripe' && (
+                    <button
+                      type="button"
+                      disabled={savingSettings}
+                      onClick={() => void handleEnableStripeCheckoutNow()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] text-xs font-semibold text-accent-fg bg-accent hover:bg-accent-hover rounded-md disabled:opacity-50"
+                    >
+                      <span>Enable Stripe Checkout</span>
+                    </button>
+                  )}
                 </div>
               </div>
+
+              {/* Key Status Summary Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="border border-line rounded-md p-3 bg-surface space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-semibold text-ink">
+                      STRIPE_SECRET_KEY
+                    </span>
+                    <span
+                      className={
+                        overview?.stripe.mode === 'live' || overview?.stripe.mode === 'test'
+                          ? 'text-success font-semibold'
+                          : overview?.stripe.mode === 'invalid_publishable'
+                            ? 'text-danger font-semibold'
+                            : 'text-warning font-medium'
+                      }
+                    >
+                      {overview?.stripe.mode === 'live'
+                        ? 'Configured (Live Mode)'
+                        : overview?.stripe.mode === 'test'
+                          ? 'Configured (Test Mode)'
+                          : overview?.stripe.mode === 'invalid_publishable'
+                            ? 'Invalid (Publishable Key)'
+                            : 'Not set'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-ink-muted">
+                    {overview?.stripe.mode === 'invalid_publishable'
+                      ? 'Replace pk_... with your secret key (sk_test_... or sk_live_...) in Secrets / Docker env.'
+                      : overview?.stripe.keyHint
+                        ? `Active key: ${overview.stripe.keyHint} (server-side only)`
+                        : 'Add STRIPE_SECRET_KEY in AI Studio Settings → Secrets or Docker/Portainer environment variables.'}
+                  </p>
+                </div>
+
+                <div className="border border-line rounded-md p-3 bg-surface space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-semibold text-ink">
+                      STRIPE_WEBHOOK_SECRET
+                    </span>
+                    <span
+                      className={
+                        overview?.stripe.webhookSecretConfigured
+                          ? 'text-success font-semibold'
+                          : 'text-ink-muted font-medium'
+                      }
+                    >
+                      {overview?.stripe.webhookSecretConfigured ? 'Configured' : 'Optional (Recommended)'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-ink-muted">
+                    {overview?.stripe.webhookSecretConfigured
+                      ? 'Webhook signatures are verified on POST /api/stripe/webhook.'
+                      : 'Receipt return verifies payment directly with Stripe; add whsec_... for instant background fulfillment.'}
+                  </p>
+                </div>
+              </div>
+
+              {stripeTestResult && (
+                <div className="bg-success-bg border border-success-border rounded-md px-3.5 py-2.5 text-xs text-success space-y-0.5">
+                  <p className="font-semibold">
+                    Stripe API Connected · {stripeTestResult.mode === 'live' ? 'Live Mode' : 'Test Mode'} ({stripeTestResult.keyHint})
+                  </p>
+                  <p className="opacity-90">
+                    {stripeTestResult.message}
+                    {stripeTestResult.availableCurrencies.length > 0
+                      ? ` Account currencies: ${stripeTestResult.availableCurrencies.join(', ')}.`
+                      : ''}
+                  </p>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                 <div>
@@ -1288,22 +1433,30 @@ export function AdminShopDatabasePanel({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 pt-1">
-                <code className="flex-1 min-w-0 truncate font-mono text-[11px] bg-code-bg text-code-ink rounded px-2.5 py-1.5">
-                  POST {stripeWebhookUrl}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyWebhookUrl()}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary bg-surface border border-line rounded hover:bg-surface-muted shrink-0"
-                >
-                  {copiedWebhook ? (
-                    <Check className="w-3 h-3 text-success" />
-                  ) : (
-                    <Copy className="w-3 h-3" />
-                  )}
-                  <span>{copiedWebhook ? 'Copied' : 'Copy Webhook URL'}</span>
-                </button>
+              <div className="space-y-1.5 pt-1">
+                <p className="text-[11px] font-medium text-ink-secondary">
+                  Stripe Webhook Endpoint (listen for <code className="font-mono">checkout.session.completed</code>,{' '}
+                  <code className="font-mono">checkout.session.async_payment_succeeded</code>,{' '}
+                  <code className="font-mono">checkout.session.async_payment_failed</code>,{' '}
+                  <code className="font-mono">checkout.session.expired</code>)
+                </p>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 min-w-0 truncate font-mono text-[11px] bg-code-bg text-code-ink rounded px-2.5 py-1.5">
+                    POST {stripeWebhookUrl}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyWebhookUrl()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary bg-surface border border-line rounded hover:bg-surface-muted shrink-0"
+                  >
+                    {copiedWebhook ? (
+                      <Check className="w-3 h-3 text-success" />
+                    ) : (
+                      <Copy className="w-3 h-3" />
+                    )}
+                    <span>{copiedWebhook ? 'Copied' : 'Copy Webhook URL'}</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -1313,38 +1466,60 @@ export function AdminShopDatabasePanel({
               </h3>
               {!overview || overview.orders.length === 0 ? (
                 <p className="text-xs text-ink-muted">
-                  No storefront orders recorded yet. Open <code className="font-mono">/shop</code> to place a free sandbox demo order.
+                  No storefront orders recorded yet. Open <code className="font-mono">/shop</code> or Port <code className="font-mono">8112</code> to place an order.
                 </p>
               ) : (
                 <div className="divide-y divide-line-subtle border border-line rounded-lg lg:rounded-md overflow-hidden">
-                  {overview.orders.slice(0, 30).map((order) => (
-                    <div
-                      key={order.id}
-                      className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-surface text-xs"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <p className="font-semibold text-ink">
-                          {order.id}{' '}
-                          <span className="font-normal text-ink-secondary">
-                            — {order.productName} ({order.customerName})
-                          </span>
-                        </p>
-                        <p className="font-mono text-[11px] text-ink-muted">
-                          {order.customerEmail} · {order.paymentProvider} ({order.paymentStatus}) ·{' '}
-                          {order.fulfillmentStatus}
-                          {order.iccid ? ` · ICCID ${order.iccid}` : ''}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onNavigate(`/shop/order/${order.orderToken}`)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[36px] text-xs font-medium text-accent bg-accent-soft rounded hover:opacity-90 whitespace-nowrap shrink-0"
+                  {overview.orders.slice(0, 30).map((order) => {
+                    const needsSync =
+                      (order.paymentProvider === 'stripe' && order.paymentStatus === 'pending') ||
+                      (order.paymentStatus === 'paid' && order.fulfillmentStatus !== 'provisioned');
+                    return (
+                      <div
+                        key={order.id}
+                        className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-surface text-xs"
                       >
-                        <span>Receipt</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="font-semibold text-ink">
+                            {order.id}{' '}
+                            <span className="font-normal text-ink-secondary">
+                              — {order.productName} ({order.customerName})
+                            </span>
+                          </p>
+                          <p className="font-mono text-[11px] text-ink-muted">
+                            {order.customerEmail} · {order.paymentProvider} ({order.paymentStatus}) ·{' '}
+                            {order.fulfillmentStatus}
+                            {order.iccid ? ` · ICCID ${order.iccid}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {needsSync && (
+                            <button
+                              type="button"
+                              disabled={syncingOrderId === order.id}
+                              onClick={() => void handleSyncOrder(order.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-ink bg-canvas border border-line rounded hover:bg-surface-muted disabled:opacity-50 whitespace-nowrap"
+                            >
+                              {syncingOrderId === order.id ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <RefreshCw className="w-3 h-3" />
+                              )}
+                              <span>Sync &amp; Fulfill</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onNavigate(`/shop/order/${order.orderToken}`)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[36px] text-xs font-medium text-accent bg-accent-soft rounded hover:opacity-90 whitespace-nowrap"
+                          >
+                            <span>Receipt</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
