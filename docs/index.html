@@ -4,12 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>highfish AI — Firsty eSIM Integration</title>
-<meta name="description" content="eSIM-Dashboard, Kunden-Shop, Telegram-Bot und MCP-Server in einem Docker-Container.">
+<meta name="description" content="eSIM dashboard, storefront, Telegram bot and MCP server in one Docker container. · eSIM-Dashboard, Shop, Telegram-Bot und MCP-Server in einem Docker-Container.">
 <style>
 :root{--a:#7c3aed;--b:#06b6d4;--c:#f472b6;--bg:#0b1020;--card:#141b34;--t:#e8ecff;--m:#9aa6d1}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--t);line-height:1.6}
-header{text-align:center;padding:64px 20px 40px;background:radial-gradient(circle at 20% 0,#7c3aed55,transparent 50%),radial-gradient(circle at 80% 10%,#06b6d455,transparent 50%)}
+body[data-lang=de] .en{display:none!important}
+body[data-lang=en] .de{display:none!important}
+.lang{position:fixed;top:14px;right:14px;z-index:10;display:flex;gap:4px;background:#141b34cc;backdrop-filter:blur(8px);border:1px solid #232c52;border-radius:999px;padding:4px}
+.lang button{border:0;background:transparent;color:var(--m);font-weight:700;padding:6px 14px;border-radius:999px;cursor:pointer}
+body[data-lang=de] .lang button[data-l=de],body[data-lang=en] .lang button[data-l=en]{background:linear-gradient(90deg,var(--a),var(--b));color:#fff}
+header{text-align:center;padding:72px 20px 40px;background:radial-gradient(circle at 20% 0,#7c3aed55,transparent 50%),radial-gradient(circle at 80% 10%,#06b6d455,transparent 50%)}
 h1{font-size:clamp(2rem,6vw,3.4rem);margin:0 0 10px;background:linear-gradient(90deg,var(--a),var(--b),var(--c));-webkit-background-clip:text;background-clip:text;color:transparent}
 header p{color:var(--m);max-width:680px;margin:0 auto 20px}
 .badges{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:18px 0}
@@ -33,10 +38,12 @@ pre{background:#0f1530;border:1px solid #232c52;border-radius:12px;padding:16px;
 footer{text-align:center;color:var(--m);padding:40px 20px}
 </style>
 </head>
-<body>
+<body data-lang="de">
+<div class="lang" role="group" aria-label="Language"><button data-l="de">🇩🇪 DE</button><button data-l="en">🇬🇧 EN</button></div>
 <header>
 <h1>🐟 highfish AI<br>Firsty eSIM Integration</h1>
-<p>Dashboard, öffentlicher Shop, Telegram-Bot und MCP-Server — in einem Node-22-Docker-Container.</p>
+<p class="de">Dashboard, öffentlicher Shop, Telegram-Bot und MCP-Server — in einem Node-22-Docker-Container.</p>
+<p class="en">Dashboard, public storefront, Telegram bot and MCP server — in a single Node 22 Docker container.</p>
 <div class="badges">
 <img alt="Build" src="https://img.shields.io/github/actions/workflow/status/jbkunama1/hAI.firsty_eSIM_Mobile/docker-publish.yml?style=for-the-badge&logo=github&label=GHCR%20Build">
 <img alt="Docker" src="https://img.shields.io/badge/Docker-multi--arch-2496ED?style=for-the-badge&logo=docker&logoColor=white">
@@ -54,15 +61,15 @@ footer{text-align:center;color:var(--m);padding:40px 20px}
 <main>
 <h2>✨ Features</h2>
 <div class="grid">
-<div class="card"><div class="i">📡</div><h3>Firsty Connect v3</h3><p>eSIMs bestellen, QR-/One-Tap-Links, Datenverbrauch, Lifecycle &amp; Webhooks.</p></div>
-<div class="card"><div class="i">🛒</div><h3>Kunden-Shop</h3><p>Port 8112 &amp; /shop mit Drag-and-Drop-Editor, Trip Finder und Quick Pick.</p></div>
-<div class="card"><div class="i">🎨</div><h3>5 Designs</h3><p>Atlas Editorial, Obsidian Velocity, Swiss Telco Grid, Horizon Bento, Nordic Minimal.</p></div>
-<div class="card"><div class="i">🌍</div><h3>15 Demo-Tarife</h3><p>7 Regionen mit Filtern nach Region, Datenmenge und Sortierung.</p></div>
-<div class="card"><div class="i">💳</div><h3>Sandbox &amp; Stripe</h3><p>Kostenlose Demo-Belege, optional Stripe Checkout.</p></div>
-<div class="card"><div class="i">🗄️</div><h3>SQLite + Backup</h3><p>Natives node:sqlite, JSON- &amp; Binär-Export/Import.</p></div>
-<div class="card"><div class="i">🔒</div><h3>Passwort-Gate</h3><p>Schützt Dashboard und Admin-APIs; Shop &amp; healthz öffentlich.</p></div>
-<div class="card"><div class="i">📱</div><h3>Mobile-First</h3><p>Bottom-Tab-Bar mobil, Sidebar am Desktop, 5 Themes.</p></div>
-<div class="card"><div class="i">🤖</div><h3>Telegram &amp; MCP</h3><p>Steuerung per Chat oder KI-Tools über POST /mcp.</p></div>
+<div class="card"><div class="i">📡</div><h3>Firsty Connect v3</h3><p class="de">eSIMs bestellen, QR-/One-Tap-Links, Datenverbrauch, Lifecycle &amp; Webhooks.</p><p class="en">Provision eSIMs, QR/one-tap links, data usage, lifecycle &amp; webhooks.</p></div>
+<div class="card"><div class="i">🛒</div><h3 class="de">Kunden-Shop</h3><h3 class="en">Storefront</h3><p class="de">Port 8112 &amp; /shop mit Drag-and-Drop-Editor, Trip Finder und Quick Pick.</p><p class="en">Port 8112 &amp; /shop with drag-and-drop editor, Trip Finder and Quick Pick.</p></div>
+<div class="card"><div class="i">🎨</div><h3 class="de">5 Designs</h3><h3 class="en">5 Designs</h3><p>Atlas Editorial, Obsidian Velocity, Swiss Telco Grid, Horizon Bento, Nordic Minimal.</p></div>
+<div class="card"><div class="i">🌍</div><h3 class="de">15 Demo-Tarife</h3><h3 class="en">15 Demo Tariffs</h3><p class="de">7 Regionen mit Filtern nach Region, Datenmenge und Sortierung.</p><p class="en">7 regions with region, data-size and sort filters.</p></div>
+<div class="card"><div class="i">💳</div><h3>Sandbox &amp; Stripe</h3><p class="de">Kostenlose Demo-Belege, optional Stripe Checkout.</p><p class="en">Free demo receipts, optional Stripe Checkout.</p></div>
+<div class="card"><div class="i">🗄️</div><h3>SQLite + Backup</h3><p class="de">Natives node:sqlite, JSON- &amp; Binär-Export/Import.</p><p class="en">Native node:sqlite, JSON &amp; binary export/import.</p></div>
+<div class="card"><div class="i">🔒</div><h3 class="de">Passwort-Gate</h3><h3 class="en">Password Gate</h3><p class="de">Schützt Dashboard und Admin-APIs; Shop &amp; healthz öffentlich.</p><p class="en">Protects dashboard and admin APIs; storefront &amp; healthz stay public.</p></div>
+<div class="card"><div class="i">📱</div><h3>Mobile-First</h3><p class="de">Bottom-Tab-Bar mobil, Sidebar am Desktop, 5 Themes.</p><p class="en">Bottom tab bar on mobile, sidebar on desktop, 5 themes.</p></div>
+<div class="card"><div class="i">🤖</div><h3>Telegram &amp; MCP</h3><p class="de">Steuerung per Chat oder KI-Tools über POST /mcp.</p><p class="en">Control via chat or AI tools over POST /mcp.</p></div>
 </div>
 <h2 id="start">🚀 Quick Start</h2>
 <pre>docker network create highfishNetwork
@@ -70,26 +77,36 @@ cp .env.example .env   # FIRSTY_CLIENT_ID, FIRSTY_CLIENT_SECRET, SITE_PASSWORD
 docker compose pull
 docker compose up -d</pre>
 <table>
-<tr><th>Dienst</th><th>URL</th></tr>
-<tr><td>🛍️ Live-Shop</td><td><code>http://localhost:8112/</code></td></tr>
-<tr><td>🛠️ Dashboard &amp; Editor</td><td><code>http://localhost:8111/</code></td></tr>
-<tr><td>👀 Shop-Vorschau</td><td><code>http://localhost:8111/shop</code></td></tr>
-<tr><td>❤️ Health</td><td><code>/healthz</code> auf beiden Ports</td></tr>
+<tr><th class="de">Dienst</th><th class="en">Service</th><th>URL</th></tr>
+<tr><td><span class="de">🛍️ Live-Shop</span><span class="en">🛍️ Live storefront</span></td><td><code>http://localhost:8112/</code></td></tr>
+<tr><td><span class="de">🛠️ Dashboard &amp; Editor</span><span class="en">🛠️ Dashboard &amp; editor</span></td><td><code>http://localhost:8111/</code></td></tr>
+<tr><td><span class="de">👀 Shop-Vorschau</span><span class="en">👀 Storefront preview</span></td><td><code>http://localhost:8111/shop</code></td></tr>
+<tr><td>❤️ Health</td><td><code>/healthz</code> <span class="de">auf beiden Ports</span><span class="en">on both ports</span></td></tr>
 </table>
 <h2>🔌 Endpoints</h2>
 <table>
-<tr><th>Pfad</th><th>Zugriff</th><th>Zweck</th></tr>
-<tr><td><code>/</code></td><td>🔒 Passwort</td><td>Operator-Dashboard</td></tr>
-<tr><td><code>/shop</code></td><td>🌍 Öffentlich</td><td>Kunden-Shop</td></tr>
-<tr><td><code>/shop/order/:orderToken</code></td><td>🎟️ Token</td><td>Beleg, QR, Verbrauch</td></tr>
-<tr><td><code>/api/firsty/*</code></td><td>🔒 Auth</td><td>Firsty-Proxy</td></tr>
-<tr><td><code>/api/admin/*</code></td><td>🔒 Auth</td><td>Designer, Tarife, Export/Import</td></tr>
-<tr><td><code>/mcp</code></td><td>🔑 Bearer</td><td>MCP-Server</td></tr>
-<tr><td><code>/healthz</code></td><td>🌍 Öffentlich</td><td>Liveness/Readiness</td></tr>
+<tr><th class="de">Pfad</th><th class="en">Path</th><th class="de">Zugriff</th><th class="en">Access</th><th class="de">Zweck</th><th class="en">Purpose</th></tr>
+<tr><td><code>/</code></td><td><span class="de">🔒 Passwort</span><span class="en">🔒 Password</span></td><td><span class="de">Operator-Dashboard</span><span class="en">Operator dashboard</span></td></tr>
+<tr><td><code>/shop</code></td><td><span class="de">🌍 Öffentlich</span><span class="en">🌍 Public</span></td><td><span class="de">Kunden-Shop</span><span class="en">Customer storefront</span></td></tr>
+<tr><td><code>/shop/order/:orderToken</code></td><td>🎟️ Token</td><td><span class="de">Beleg, QR, Verbrauch</span><span class="en">Receipt, QR, usage</span></td></tr>
+<tr><td><code>/api/firsty/*</code></td><td>🔒 Auth</td><td><span class="de">Firsty-Proxy</span><span class="en">Firsty proxy</span></td></tr>
+<tr><td><code>/api/admin/*</code></td><td>🔒 Auth</td><td><span class="de">Designer, Tarife, Export/Import</span><span class="en">Designer, tariffs, export/import</span></td></tr>
+<tr><td><code>/mcp</code></td><td>🔑 Bearer</td><td><span class="de">MCP-Server</span><span class="en">MCP server</span></td></tr>
+<tr><td><code>/healthz</code></td><td><span class="de">🌍 Öffentlich</span><span class="en">🌍 Public</span></td><td>Liveness/Readiness</td></tr>
 </table>
-<h2>⚠️ Hinweis</h2>
-<div class="warn">Sandbox-eSIMs (Testplan <code>SG050GB030DGLN</code>) sind nur für Tests: nicht auf echten Handys installierbar, kein Datenvolumen.</div>
+<h2><span class="de">⚠️ Hinweis</span><span class="en">⚠️ Notice</span></h2>
+<div class="warn"><span class="de">Sandbox-eSIMs (Testplan <code>SG050GB030DGLN</code>) sind nur für Tests: nicht auf echten Handys installierbar, kein Datenvolumen.</span><span class="en">Sandbox eSIMs (test plan <code>SG050GB030DGLN</code>) are for testing only: not installable on real phones, no data.</span></div>
 </main>
 <footer>Made with ❤️ &amp; 🐟 by <a style="color:#7dd3fc" href="https://github.com/jbkunama1">jbkunama1</a></footer>
+<script>
+(function(){
+ var b=document.body,k='hai-lang',s=null;
+ try{s=localStorage.getItem(k)}catch(e){}
+ var l=s||((navigator.language||'de').toLowerCase().indexOf('de')===0?'de':'en');
+ function set(x){b.setAttribute('data-lang',x);document.documentElement.lang=x;try{localStorage.setItem(k,x)}catch(e){}}
+ set(l);
+ document.querySelectorAll('.lang button').forEach(function(el){el.addEventListener('click',function(){set(el.getAttribute('data-l'))})});
+})();
+</script>
 </body>
 </html>
