@@ -1,66 +1,92 @@
-# highfish AI — Firsty eSIM Integration
+<div align="center">
 
-All-in-one full-stack **Firsty Connect v3** eSIM operations dashboard, public customer storefront (`/shop`), SQLite persistence layer, Telegram Bot, and Model Context Protocol (MCP) server — packaged in a single Node 22 Docker container.
+# 🐟 highfish AI — Firsty eSIM Integration
 
-## Features
+### 📶 eSIM-Dashboard · 🛒 Kunden-Shop · 🤖 Telegram-Bot · 🧠 MCP-Server — alles in *einem* Container
 
-- **Firsty Connect v3 Dashboard**: Provision eSIM profiles, assign packages, fetch QR / Apple & Android one-tap install links, inspect real-time data usage with consumed vs. total progress bars, manage eSIM lifecycles (`activate`, `suspend`, `reactivate`, `terminate`), and administer webhook endpoints.
-- **Public Customer Storefront (Dedicated Port `8112` & `/shop`)**:
-  - **Visual Drag-and-Drop Page Editor**: Reorder, show/hide, add custom promo banners, and edit every storefront section directly from the Admin Console — changes publish live immediately to Port `8112`.
-  - **"Where do you travel, where do you stay?" Trip Finder & Quick Pick**: Match plans by destination/stay length or one-click trip duration tabs (*Weekend*, *1 Week*, *2 Weeks*, *1 Month*).
-  - **5 Switchable Marketing Designs**: *Atlas Editorial*, *Obsidian Velocity*, *Swiss Telco Grid*, *Horizon Bento*, and *Nordic Minimal*.
-  - **15 Multi-Continent Demo Tariffs**: Pre-seeded across 7 regions (*Global*, *Europe*, *North America*, *Asia-Pacific*, *Latin America*, *Middle East & Africa*, *Oceania*) with region, data-size, and sort filters.
-  - **No-Payment Sandbox Demo & Stripe Checkout**: Instant free sandbox receipts out of the box, plus optional Stripe Checkout (`STRIPE_SECRET_KEY`) for paid orders.
-- **SQLite Persistence & Backup**: Built on Node 22's native `node:sqlite` (zero native C++ build dependencies) with full JSON & binary `.sqlite` export/import in the Admin Console.
-- **Site-Wide Password Gate**: Protects the operator dashboard and all `/api/firsty/*` and `/api/admin/*` endpoints (`SITE_PASSWORD`), while keeping `/shop`, `/shop/order/:orderToken`, and `/healthz` public.
-- **Mobile-First UX & 5 Themes**: Responsive desktop sidebar + mobile bottom tab bar with 5 switchable light/dark themes.
-- **Telegram Bot & MCP Server**: Manage eSIMs from authorized Telegram chats (`/api/telegram/webhook`) or connect AI tools like Cursor and Claude Desktop over Streamable HTTP (`POST /mcp`).
+[![Docker Build](https://img.shields.io/github/actions/workflow/status/jbkunama1/hAI.firsty_eSIM_Mobile/docker-publish.yml?style=for-the-badge&logo=github&label=GHCR%20Build&color=2ea44f)](https://github.com/jbkunama1/hAI.firsty_eSIM_Mobile/actions)
+[![Docker](https://img.shields.io/badge/Docker-multi--arch-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/jbkunama1/hAI.firsty_eSIM_Mobile/pkgs/container/hai.firsty_esim_mobile)
+[![Node](https://img.shields.io/badge/Node-22-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Vite](https://img.shields.io/badge/Vite-⚡-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev)
+[![SQLite](https://img.shields.io/badge/SQLite-node:sqlite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](https://nodejs.org/api/sqlite.html)
+[![Telegram](https://img.shields.io/badge/Telegram-Bot-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)](https://core.telegram.org/bots)
+[![Stripe](https://img.shields.io/badge/Stripe-Checkout-635BFF?style=for-the-badge&logo=stripe&logoColor=white)](https://stripe.com)
+[![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-FF6F00?style=for-the-badge)](https://modelcontextprotocol.io)
+[![Pages](https://img.shields.io/badge/GitHub-Pages-222?style=for-the-badge&logo=githubpages&logoColor=white)](https://jbkunama1.github.io/hAI.firsty_eSIM_Mobile/)
 
-> **Firsty Test Network Sandbox Notice:** Free `sandbox` eSIMs (using test plan `SG050GB030DGLN`) are for integration and storefront testing only — they cannot be installed on a real phone and carry no cellular data. To provision real `travel_ota` eSIMs, add credit at [Firsty Partner Billing](https://partner-area.test.firsty.app/telco-billing/top-up).
+![Ports](https://img.shields.io/badge/Admin-8111-blueviolet?style=flat-square) ![Shop](https://img.shields.io/badge/Shop-8112-ff69b4?style=flat-square) ![Health](https://img.shields.io/badge/healthz-✔-brightgreen?style=flat-square) ![Themes](https://img.shields.io/badge/Themes-5-orange?style=flat-square) ![Designs](https://img.shields.io/badge/Shop%20Designs-5-yellow?style=flat-square) ![Tariffs](https://img.shields.io/badge/Demo%20Tarife-15-teal?style=flat-square)
+
+</div>
 
 ---
 
-## Quick Start (Docker & GHCR)
+## 🧭 Inhalt
 
-The container exposes two isolated ports — **`8111`** (Operator Dashboard, Admin Page Editor, Firsty API proxy, Telegram Bot, MCP) and **`8112`** (Dedicated Public Live Customer Storefront with zero admin routes exposed) — attaches to external network **`highfishNetwork`**, and persists SQLite data in `/app/data/highfish.sqlite`.
+[✨ Features](#-features) · [🚀 Quick Start](#-quick-start-docker--ghcr) · [💻 Entwicklung](#-lokale-entwicklung) · [🔐 Variablen](#-umgebungsvariablen) · [🔌 Endpoints](#-endpoints) · [⚙️ CI & Pages](#️-github-actions--pages)
 
-### 1. Create the Docker network (one-time)
+---
+
+## ✨ Features
+
+| | Feature | Beschreibung |
+| :-: | --- | --- |
+| 📡 | **Firsty Connect v3 Dashboard** | eSIMs bestellen, Pakete zuweisen, QR- & Apple/Android-Installlinks, Datenverbrauch mit Fortschrittsbalken, Lifecycle (`activate`, `suspend`, `reactivate`, `terminate`), Webhooks |
+| 🛒 | **Öffentlicher Shop** (`:8112` & `/shop`) | Drag-and-Drop Page-Editor, Trip Finder, Quick Pick (Weekend · 1 Woche · 2 Wochen · 1 Monat) |
+| 🎨 | **5 Shop-Designs** | *Atlas Editorial*, *Obsidian Velocity*, *Swiss Telco Grid*, *Horizon Bento*, *Nordic Minimal* |
+| 🌍 | **15 Demo-Tarife** | 7 Regionen: Global, Europa, Nordamerika, Asien-Pazifik, Lateinamerika, Naher Osten & Afrika, Ozeanien |
+| 💳 | **Sandbox & Stripe** | Kostenlose Sandbox-Belege, optional Stripe Checkout (`STRIPE_SECRET_KEY`) |
+| 🗄️ | **SQLite + Backup** | Natives `node:sqlite`, JSON- & `.sqlite`-Export/Import in der Admin-Konsole |
+| 🔒 | **Passwort-Gate** | Schützt Dashboard, `/api/firsty/*`, `/api/admin/*`; `/shop`, `/healthz` bleiben öffentlich |
+| 📱 | **Mobile-First** | Sidebar (Desktop) + Bottom-Tab-Bar (Mobil), 5 Light/Dark-Themes |
+| 🤖 | **Telegram & MCP** | Steuerung per Telegram-Chat oder KI-Tools (Cursor, Claude Desktop) über `POST /mcp` |
+
+> [!WARNING]
+> **Firsty Test-Netz:** Sandbox-eSIMs (Testplan `SG050GB030DGLN`) sind nur für Integrationstests – nicht auf echten Handys installierbar, ohne Datenvolumen. Für echte `travel_ota`-eSIMs Guthaben bei [Firsty Partner Billing](https://partner-area.test.firsty.app/telco-billing/top-up) aufladen.
+
+---
+
+## 🚀 Quick Start (Docker & GHCR)
+
+Zwei getrennte Ports: **`8111`** 🛠️ Operator-Dashboard, Editor, Firsty-Proxy, Telegram, MCP · **`8112`** 🛍️ öffentlicher Shop ohne Admin-Routen. Netzwerk: **`highfishNetwork`**, Daten in `/app/data/highfish.sqlite`.
+
+### 1️⃣ Netzwerk anlegen (einmalig)
 
 ```bash
 docker network create highfishNetwork
 ```
 
-### 2. Configure environment variables
+### 2️⃣ Variablen setzen
 
-Either add the variables in your **Portainer Stack Environment Variables** UI (no `.env` file required) or create a local `.env` file:
+In der **Portainer-Stack-UI** (ohne `.env`) oder lokal:
 
 ```bash
 cp .env.example .env
-# Edit .env and set FIRSTY_CLIENT_ID, FIRSTY_CLIENT_SECRET, SITE_PASSWORD, etc.
+# FIRSTY_CLIENT_ID, FIRSTY_CLIENT_SECRET, SITE_PASSWORD usw. eintragen
 ```
 
-### 3. Run with Docker Compose
-
-Pull and start the prebuilt multi-arch image (`ghcr.io/jbkunama1/hai.firsty_esim_mobile:latest`):
+### 3️⃣ Starten
 
 ```bash
 docker compose pull
 docker compose up -d
 ```
 
-If your GHCR package is private, either set its visibility to **Public** on GitHub or add `ghcr.io` with a GitHub PAT (`read:packages`) under **Portainer → Registries**.
+> [!TIP]
+> Ist das GHCR-Paket privat: Sichtbarkeit auf **Public** stellen oder in **Portainer → Registries** `ghcr.io` mit PAT (`read:packages`) hinzufügen.
 
-The app will be available at:
-- **Live End-Customer Storefront (Public, Isolated)**: `http://localhost:8112/`
-- Operator Dashboard & Storefront Page Editor: `http://localhost:8111/`
-- Admin Storefront Preview: `http://localhost:8111/shop`
-- Healthcheck: `http://localhost:8111/healthz` and `http://localhost:8112/healthz`
+| 🌐 Dienst | URL |
+| --- | --- |
+| 🛍️ Live-Shop (öffentlich) | `http://localhost:8112/` |
+| 🛠️ Operator-Dashboard & Editor | `http://localhost:8111/` |
+| 👀 Shop-Vorschau (Admin) | `http://localhost:8111/shop` |
+| ❤️ Healthcheck | `http://localhost:8111/healthz` · `http://localhost:8112/healthz` |
 
 ---
 
-## Local Development
+## 💻 Lokale Entwicklung
 
-Requires **Node.js 22+**.
+Benötigt **Node.js 22+**.
 
 ```bash
 npm install
@@ -68,55 +94,58 @@ cp .env.example .env
 npm run dev
 ```
 
-- Dev server runs on port `3000` (`PORT=3000` by default in dev, `PORT=8111` in Docker).
-- Type-check: `npm run lint`
-- Production build: `npm run build`
-- Production start: `NODE_ENV=production PORT=8111 npm start`
+- 🧪 Dev-Server: Port `3000` (Docker: `8111`)
+- 🔍 Typecheck: `npm run lint`
+- 📦 Build: `npm run build`
+- ▶️ Produktion: `NODE_ENV=production PORT=8111 npm start`
 
 ---
 
-## Environment Variables
+## 🔐 Umgebungsvariablen
 
-| Variable | Required | Description |
+| Variable | Pflicht | Beschreibung |
+| --- | :-: | --- |
+| `FIRSTY_CLIENT_ID` | 🔴 Ja | Firsty Connect v3 Client-ID (nur serverseitig) |
+| `FIRSTY_CLIENT_SECRET` | 🔴 Ja | Firsty Connect v3 Client-Secret (nur serverseitig) |
+| `SITE_PASSWORD` | 🟠 Empfohlen | Schützt Dashboard, `/api/firsty/*`, `/api/admin/*`; ohne Wert: Claim beim ersten Besuch |
+| `PORT` | 🟢 Optional | Admin-/API-Port (`3000` Dev, `8111` Docker) |
+| `SHOP_PORT` | 🟢 Optional | Öffentlicher Shop-Port (`8112`; `0` = aus) |
+| `SHOP_PUBLIC_URL` | 🟢 Optional | Öffentliche Domain, z. B. `https://shop.example.com` (Stripe-Return-URLs) |
+| `SQLITE_DB_PATH` | 🟢 Optional | DB-Pfad (Standard `./data/highfish.sqlite`) |
+| `STRIPE_SECRET_KEY` | 🟢 Optional | Aktiviert Stripe Checkout |
+| `STRIPE_WEBHOOK_SECRET` | 🟢 Optional | Signaturprüfung für `/api/stripe/webhook` |
+| `TELEGRAM_BOT_TOKEN` | 🟢 Optional | Token von `@BotFather` |
+| `TELEGRAM_WEBHOOK_SECRET` | 🟢 Optional | Secret-Header für `/api/telegram/webhook` |
+| `TELEGRAM_ALLOWED_CHAT_IDS` | 🟢 Optional | Erlaubte Chat-IDs (kommagetrennt) |
+| `MCP_API_KEY` | 🟢 Optional | Bearer-Token für `POST /mcp` |
+| `APP_URL` | 🟢 Optional | Öffentliche Basis-URL (Telegram-Webhook) |
+
+---
+
+## 🔌 Endpoints
+
+| Pfad | Zugriff | Zweck |
 | --- | --- | --- |
-| `FIRSTY_CLIENT_ID` | Yes | Firsty Connect v3 API client ID (server-side only). |
-| `FIRSTY_CLIENT_SECRET` | Yes | Firsty Connect v3 API client secret (server-side only). |
-| `SITE_PASSWORD` | Recommended | Password protecting the dashboard and `/api/firsty/*` + `/api/admin/*`. If unset, claim on first visit. |
-| `PORT` | Optional | Admin & API HTTP port (`3000` in dev, `8111` in Docker). |
-| `SHOP_PORT` | Optional | Dedicated public end-customer live storefront port (`8112` in Docker/production; `0` disables). |
-| `SHOP_PUBLIC_URL` | Optional | Public customer-facing domain (e.g. `https://shop.example.com`) used for Stripe Checkout return URLs. |
-| `SQLITE_DB_PATH` | Optional | SQLite database path (default `./data/highfish.sqlite`; Docker `/app/data/highfish.sqlite`). |
-| `STRIPE_SECRET_KEY` | Optional | Enables Stripe Checkout on Port `8112` / `/shop`. Leave blank for No-Payment Sandbox Demo only. |
-| `STRIPE_WEBHOOK_SECRET` | Optional | Verifies Stripe webhook signatures on `/api/stripe/webhook`. |
-| `TELEGRAM_BOT_TOKEN` | Optional | Telegram Bot token from `@BotFather`. |
-| `TELEGRAM_WEBHOOK_SECRET` | Optional | Secret header verifying `/api/telegram/webhook` requests. |
-| `TELEGRAM_ALLOWED_CHAT_IDS` | Optional | Comma-separated numeric Telegram chat IDs allowed to execute bot commands. |
-| `MCP_API_KEY` | Optional | Bearer token protecting the Streamable HTTP MCP endpoint (`POST /mcp`). |
-| `APP_URL` | Optional | Public base URL for the admin server and Telegram webhook registration. |
+| `/` | 🔒 Passwort | Operator-Dashboard (Order, Inventory, Catalog, Integrations & MCP, Admin) |
+| `/shop` | 🌍 Öffentlich | Shop mit Trip Finder, 5 Designs, Tarif-Browser |
+| `/shop/order/:orderToken` | 🎟️ Token | Beleg, QR-Code, Live-Verbrauch |
+| `/api/shop/*` | 🌍 Öffentlich | Katalog & Checkout |
+| `/api/firsty/*` | 🔒 Auth | Proxy zur Firsty Connect v3 API |
+| `/api/admin/*` | 🔒 Auth | Designer, Tarif-CRUD, Seeder, SQLite-Export/Import, Lifecycle, Webhooks |
+| `/mcp` | 🔑 Bearer `MCP_API_KEY` | Streamable-HTTP MCP-Server |
+| `/api/telegram/webhook` | 🔑 `TELEGRAM_WEBHOOK_SECRET` | Telegram-Webhook |
+| `/api/stripe/webhook` | 🔑 `STRIPE_WEBHOOK_SECRET` | Stripe-Webhook |
+| `/healthz` | 🌍 Öffentlich | Liveness/Readiness |
 
 ---
 
-## Key Endpoints
+## ⚙️ GitHub Actions & Pages
 
-| Path | Access | Purpose |
-| --- | --- | --- |
-| `/` | Password-gated | Operator dashboard (Order eSIM, Inventory, Catalog, Integrations & MCP, Admin Console). |
-| `/shop` | Public | Customer storefront with Trip Finder, 5 designs, and multi-continent tariff browser. |
-| `/shop/order/:orderToken` | Public (unguessable token) | Customer order receipt, QR install code, and real-time usage tracker. |
-| `/api/shop/*` | Public | Public storefront catalog and checkout endpoints. |
-| `/api/firsty/*` | Authenticated | Server-side proxy to Firsty Connect v3 API. |
-| `/api/admin/*` | Authenticated | Storefront Designer, tariff CRUD, demo catalog seeder, SQLite export/import, eSIM lifecycle, webhooks. |
-| `/mcp` | `Bearer MCP_API_KEY` | Streamable HTTP Model Context Protocol server. |
-| `/api/telegram/webhook` | `TELEGRAM_WEBHOOK_SECRET` | Incoming Telegram Bot webhook handler. |
-| `/api/stripe/webhook` | `STRIPE_WEBHOOK_SECRET` | Stripe Checkout completion webhook handler. |
-| `/healthz` | Public | Container liveness & readiness probe. |
+- 🐳 **GHCR Multi-Arch Build:** `.github/workflows/docker-publish.yml` baut `linux/amd64` + `linux/arm64` und pusht `ghcr.io/<owner>/<repo>:latest` bei jedem Push auf `main`.
+- 🌐 **GitHub Pages (`/docs/index.html`):** *Settings → Pages → Deploy from a branch → `main` + `/docs` → Save.*
 
----
+<div align="center">
 
-## GitHub Actions & GitHub Pages
+Made with ❤️ & 🐟 by [jbkunama1](https://github.com/jbkunama1)
 
-- **GHCR Multi-Arch Docker Build**: `.github/workflows/docker-publish.yml` automatically builds and pushes `linux/amd64` and `linux/arm64` images to `ghcr.io/<owner>/<repo>:latest` on every push to `main`.
-- **GitHub Pages Project Site (`/docs/index.html`)**:
-  1. Open your GitHub repository **Settings → Pages**.
-  2. Under **Build and deployment → Source**, choose **Deploy from a branch**.
-  3. Select branch **`main`** and folder **`/docs`**, then click **Save**.
+</div>
